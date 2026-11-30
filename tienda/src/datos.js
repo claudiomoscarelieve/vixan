@@ -116,9 +116,28 @@ function aplicarCondiciones(config, data) {
   config.tienda = { ...config.tienda, compraMinimaInicial: c.compraMinimaInicial || 0, descuentoPorVolumen: c.descuentoPorVolumen || null, precioConIva: !!c.precioConIva, ivaPct: c.ivaPct || 21 };
 }
 
+// Textos e imágenes cambiados en Vixan (Ecommerce → Diseño) mandan sobre config.json.
+// Se guarda una copia de lo original para volver a ella si en Vixan se elige "Volver al diseño original".
+function aplicarDiseno(config, data) {
+  if (!config._base) config._base = JSON.parse(JSON.stringify({ hero: config.hero || null, banners: config.banners || [], bloquesOfertas: config.bloquesOfertas || [], compra: config.compra || {}, paginas: config.paginas || {} }));
+  const b = JSON.parse(JSON.stringify(config._base));
+  const d = data?.diseno;
+  if (!d) { Object.assign(config, b); return; }
+  config.hero = { ...(b.hero || {}), modo: d.hero?.modo || b.hero?.modo || 'doble', segundos: d.hero?.segundos || b.hero?.segundos || 6 };
+  config.banners = d.hero?.banners || b.banners;
+  config.bloquesOfertas = (b.bloquesOfertas.length ? b.bloquesOfertas : d.bloques || []).map((x, i) => {
+    const n = d.bloques?.[i];
+    return n ? { ...x, titulo: n.titulo || x.titulo, texto: n.texto, banner: { ...(x.banner || {}), ...n.banner } } : x;
+  });
+  // Un texto vacío en la ficha vuelve al valor original, salvo la devolución (vacía = no se muestra)
+  const ficha = Object.fromEntries(Object.entries(d.ficha || {}).filter(([k, v]) => v !== '' || k === 'devolucion'));
+  config.compra = { ...b.compra, ...ficha };
+  config.paginas = { ...b.paginas, ...(d.paginaMayoristas ? { mayoristas: d.paginaMayoristas } : {}) };
+}
+
 async function crearFuente(config) {
   // config._datos: catálogo ya armado (cuando publica el propio Vixan, no hace falta pedirlo por internet)
-  const cargar = async () => { const data = config._datos || await leerDeVixan(config); aplicarCondiciones(config, data); return desdeVixan(data); };
+  const cargar = async () => { const data = config._datos || await leerDeVixan(config); aplicarCondiciones(config, data); aplicarDiseno(config, data); return desdeVixan(data); };
   let cache = config.fuente === 'vixan' ? await cargar() : generarDemo();
   return {
     origen: config.fuente === 'vixan' ? 'vixan' : 'demo',

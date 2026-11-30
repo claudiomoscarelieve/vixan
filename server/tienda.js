@@ -63,6 +63,8 @@ function catalogoParaTienda(t) {
   if (definidas) { const c = require('./checkout').config(t); condiciones = { compraMinimaInicial: c.minimo, descuentoPorVolumen: c.descuento, precioConIva: c.conIva, ivaPct: c.ivaPct }; }
   return {
     tienda: { nombre: cfg.nombre || '', lista: lista.nombre, condiciones },
+    // Textos e imágenes cambiados en Ecommerce → Diseño (null: la tienda usa los de su config.json)
+    diseno: require('./diseno').paraTienda(t, idPub),
     generado: new Date().toISOString(),
     productos,
   };

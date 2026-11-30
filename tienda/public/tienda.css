@@ -56,6 +56,28 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .banner span{display:block;margin-top:6px;opacity:.85}
 .banner i{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center;flex:0 0 auto}
 
+a.banner{cursor:pointer}
+.banner.sin-texto::before{background:none}
+.banners.uno{grid-template-columns:1fr}
+.banners.uno .banner{min-height:300px}
+
+/* Portada en carrusel: 1 a 3 imágenes que pasan solas */
+.carrusel{position:relative;margin-top:24px}
+.carrusel-ventana{overflow:hidden;border-radius:calc(var(--radio) * 1.6)}
+.carrusel-pista{display:flex;transition:transform .6s cubic-bezier(.4,0,.2,1)}
+.carrusel .banner{flex:0 0 100%;min-height:340px;border-radius:0;padding:40px 48px}
+.carrusel .banner:hover{transform:none}
+.carrusel .banner strong{font-size:40px}
+.carrusel-flecha{position:absolute;top:50%;width:42px;height:42px;margin-top:-21px;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:var(--primario);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transition:opacity .2s}
+.carrusel-flecha svg{width:20px;height:20px}
+.carrusel-flecha.ant{left:14px}.carrusel-flecha.ant svg{transform:rotate(180deg)}
+.carrusel-flecha.sig{right:14px}
+.carrusel:hover .carrusel-flecha,.carrusel-flecha:focus-visible{opacity:1}
+.carrusel-puntos{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px}
+.carrusel-puntos button{width:9px;height:9px;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.55);cursor:pointer;transition:width .25s,background .25s}
+.carrusel-puntos button[aria-current="true"]{width:26px;background:#fff}
+@media (prefers-reduced-motion:reduce){.carrusel-pista{transition:none}}
+
 /* Secciones */
 .seccion{margin-top:56px}
 .seccion-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:18px}
@@ -288,6 +310,7 @@ body.con-panel .velo{opacity:1;pointer-events:auto}
   .prod-comprar{flex-direction:column}
   .seccion{margin-top:40px}.seccion-cab h2{font-size:21px}
   .banner{min-height:150px;padding:20px}.banner strong{font-size:23px}
+  .carrusel .banner{min-height:220px;padding:22px 22px 36px}.carrusel .banner strong{font-size:26px}.carrusel-flecha{display:none}
   .pie-cols{grid-template-columns:1fr}
   .ficha-info h1{font-size:26px}
   .ayuda-wa{flex-wrap:wrap}

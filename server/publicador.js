@@ -53,7 +53,7 @@ function firma(t) {
   delete cat.generado;
   const dir = path.join(CARPETA_DISENOS, ftp.diseno || '');
   const archivosDiseno = (() => { try { return require('../tienda/src/config').archivosDe(dir).map(([rel, abs]) => `${rel}:${fs.statSync(abs).size}:${fs.statSync(abs).mtimeMs}`); } catch { return []; } })();
-  const codigo = ['public/tienda.css', 'public/tienda.js', 'src/vistas.js', 'package.json'].map((f) => { try { return fs.statSync(path.join(RAIZ_TIENDA, f)).mtimeMs; } catch { return 0; } });
+  const codigo = ['public/tienda.css', 'public/tienda.js', 'src/vistas.js', 'src/datos.js', 'package.json'].map((f) => { try { return fs.statSync(path.join(RAIZ_TIENDA, f)).mtimeMs; } catch { return 0; } });
   const tienda = { ...(store.getSettings(t).tienda || {}) };
   return sha1(JSON.stringify({ cat, tienda, ftp: { ...ftp, clave: undefined }, archivosDiseno, codigo, url: PUBLIC_URL() }));
 }
@@ -68,7 +68,7 @@ async function publicar(t, { forzar = false, motivo = 'automática' } = {}) {
   try {
     const cfg = armarConfig(t);
     cfg._datos = require('./tienda').catalogoParaTienda(t);
-    cfg._leerFoto = (nombre) => require('./fotos').leer(t, nombre);
+    cfg._leerFoto = (nombre) => (nombre.startsWith('d') ? require('./diseno').leer(t, nombre.slice(1)) : require('./fotos').leer(t, nombre));
     const { publicar: subir } = require('../tienda/publicar');
     const lineas = [];
     const r = await subir({ cfg, clave: ftpDe(t).clave, forzar, log: (m) => lineas.push(String(m)) });

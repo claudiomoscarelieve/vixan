@@ -21,7 +21,7 @@ Hay tres tipos de usuario:
 | Qué cambió en cada versión | `CHANGELOG.md` en el repositorio. La versión instalada se ve en **Panel Vixan → Servidor** |
 | Estas guías | Carpeta `docs/` del repositorio |
 | Los datos (clientes, pedidos, conexiones) | Solo en el servidor, en `/opt/vixan/data`. Nunca se suben a GitHub |
-| Las tiendas de los clientes | Código y diseño en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); datos del FTP y estado de la publicación en Vixan, en **Ecommerce → Mi tienda → Publicación automática** |
+| Las tiendas de los clientes | Código y diseño base en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); portada, banners y textos de compra los cambia cada cliente en **Ecommerce → Diseño** (mandan sobre el config.json); datos del FTP y estado de la publicación en Vixan, en **Ecommerce → Mi tienda → Publicación automática** |
 
 ## Actualizar Vixan en el servidor
 
@@ -155,7 +155,7 @@ Las claves y el ID **no van en esa carpeta**: van en el archivo de claves del se
 
 ### Paso 4: activar la publicación automática
 
-Vixan publica la tienda solo: cada 3 minutos revisa si cambió algo que se ve en la tienda (productos, precios, stock, configuración de Mi tienda o el diseño del repositorio) y, si cambió, sube por FTP únicamente los archivos que cambiaron. Si no cambió nada, no hace nada.
+Vixan publica la tienda solo: cada 3 minutos revisa si cambió algo que se ve en la tienda (productos, precios, stock, configuración de Mi tienda, lo cambiado en Ecommerce → Diseño o el diseño del repositorio) y, si cambió, sube por FTP únicamente los archivos que cambiaron. Si no cambió nada, no hace nada.
 
 En la cuenta del cliente, **Ecommerce → Mi tienda → Publicación automática**:
 1. **Diseño de la tienda**: la carpeta de `tienda/clientes/` de este cliente (por ejemplo `tutiendaconia`).

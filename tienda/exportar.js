@@ -96,10 +96,11 @@ Options -Indexes
   // Fotos subidas a Vixan: se copian al sitio (carpeta /fotos) y las páginas apuntan a la copia local.
   // Así la tienda no depende del servidor de Vixan para mostrar imágenes.
   const fotos = new Map(); // archivo → dirección original
-  const RE_FOTO = /https?:\/\/[^"'\s<>)\\]+\/api\/v1\/tienda\/publico\/[\w-]+\/fotos\/(\d+-[a-f0-9]{10}\.(?:jpg|png|webp))/g;
+  // Las imágenes del diseño (portada y banners) van a la misma carpeta con una "d" adelante
+  const RE_FOTO = /https?:\/\/[^"'\s<>)\\]+\/api\/v1\/tienda\/publico\/[\w-]+\/(fotos|imagenes)\/(\d+-[a-f0-9]{10}\.(?:jpg|png|webp))/g;
   for (const [rel, contenido] of archivos) {
-    if (typeof contenido !== 'string' || !contenido.includes('/fotos/')) continue;
-    archivos.set(rel, contenido.replace(RE_FOTO, (url, nombre) => { fotos.set(nombre, url); return `/fotos/${nombre}`; }));
+    if (typeof contenido !== 'string' || !contenido.includes('/api/v1/tienda/publico/')) continue;
+    archivos.set(rel, contenido.replace(RE_FOTO, (url, tipo, archivo) => { const nombre = (tipo === 'imagenes' ? 'd' : '') + archivo; fotos.set(nombre, url); return `/fotos/${nombre}`; }));
   }
   for (const [nombre, url] of fotos) {
     let bytes = cfg._leerFoto ? cfg._leerFoto(nombre) : null;

@@ -693,6 +693,99 @@ async function tiendaConfig(el) {
   };
 }
 
+// ═════════════ Diseño de la tienda: portada, banners y textos de la ficha ═════════════
+async function disenoTienda(el) {
+  const r = await VG.get('/api/tienda/diseno');
+  const d = JSON.parse(JSON.stringify(r.diseno));
+  const MEDIDAS = { carrusel: '1600 × 500 px', doble: '1200 × 600 px', alto: '600 × 800 px' };
+  const src = (img) => (!img ? '' : /^https:/.test(img) ? img : `/api/tienda/diseno/imagen/${encodeURIComponent(img)}`);
+  let cambios = false;
+  const marcar = () => { cambios = true; el.querySelector('[data-estado]').textContent = 'Hay cambios sin guardar'; };
+  const datalist = `<datalist id="dz-enlaces">${r.enlaces.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</datalist>`;
+
+  // Un banner: imagen + título + texto + enlace
+  const editorBanner = (b, ruta, medida, titulo) => `<div class="dz-banner" data-ruta="${ruta}">
+    <div class="dz-img" style="aspect-ratio:${medida === MEDIDAS.alto ? '3/4' : medida === MEDIDAS.carrusel ? '16/5' : '2/1'}">${b.imagen ? `<img src="${esc(src(b.imagen))}" alt="">` : '<span>Sin imagen<br><small>se usa el color de la marca</small></span>'}</div>
+    <div class="dz-campos">
+      ${titulo ? `<b>${esc(titulo)}</b>` : ''}
+      <div class="toolbar" style="margin:0"><label class="btn small" style="cursor:pointer">${b.imagen ? 'Cambiar imagen' : 'Subir imagen'}<input type="file" accept="image/*" data-subir hidden></label>${b.imagen ? '<button class="btn small" data-quitar-img>Quitar imagen</button>' : ''}<span class="small muted">Ideal ${medida}</span></div>
+      <label>Título<input data-c="titulo" maxlength="80" value="${esc(b.titulo)}" placeholder="Opcional"></label>
+      <label>Texto<input data-c="texto" maxlength="160" value="${esc(b.texto)}" placeholder="Opcional"></label>
+      <label>Enlace al tocarlo<input data-c="enlace" list="dz-enlaces" value="${esc(b.enlace)}" placeholder="/ofertas · vacío = sin enlace"></label>
+    </div></div>`;
+  const vistaPrevia = () => {
+    const bs = d.hero.banners.filter((b) => b.titulo || b.texto || b.imagen);
+    const caja = (b, cls = '') => `<div class="dz-prev-b ${cls}" style="${b.imagen ? `background-image:url('${esc(src(b.imagen))}')` : ''}"><div>${b.titulo ? `<strong>${esc(b.titulo)}</strong>` : ''}${b.texto ? `<span>${esc(b.texto)}</span>` : ''}</div></div>`;
+    return d.hero.modo === 'carrusel'
+      ? `<div class="dz-prev carrusel">${bs[0] ? caja(bs[0]) : ''}<div class="dz-puntos">${bs.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div></div>`
+      : `<div class="dz-prev doble${bs.length === 1 ? ' uno' : ''}">${bs.slice(0, 2).map((b, i) => caja(b, i ? 'b1' : '')).join('')}</div>`;
+  };
+  const campoFicha = (k, label, opts = {}) => `<label${opts.full ? ' class="full"' : ''}>${esc(label)}${opts.area ? `<textarea data-f="${k}" rows="${opts.rows || 3}">${esc(d.ficha[k] || '')}</textarea>` : `<input data-f="${k}" value="${esc(d.ficha[k] || '')}">`}${opts.ayuda ? `<small class="muted">${esc(opts.ayuda)}</small>` : ''}</label>`;
+
+  const pintar = () => {
+    const carrusel = d.hero.modo === 'carrusel';
+    const cant = carrusel ? r.maxHero : 2;
+    while (d.hero.banners.length < cant) d.hero.banners.push({ titulo: '', texto: '', enlace: '', imagen: '' });
+    el.innerHTML = `${datalist}
+    <div class="note">Cambiá la portada, los banners y los textos de la ficha de producto. Al guardar, la tienda se actualiza sola en unos minutos si tenés activada la <b>publicación automática</b> (Mi tienda). ${r.personalizado ? '' : 'Ahora ves el diseño original de tu tienda.'}</div>
+    <div class="card"><h3>Portada</h3>
+      <div class="dz-modos">
+        <label class="dz-modo${carrusel ? ' on' : ''}"><input type="radio" name="dz-modo" value="carrusel"${carrusel ? ' checked' : ''}><span class="dz-ico c"><i></i><em></em></span><b>Carrusel</b><small>1 a 3 imágenes que pasan solas</small></label>
+        <label class="dz-modo${carrusel ? '' : ' on'}"><input type="radio" name="dz-modo" value="doble"${carrusel ? '' : ' checked'}><span class="dz-ico d"><i></i><i></i></span><b>Dos banners</b><small>2 imágenes al mismo tiempo</small></label>
+        ${carrusel ? `<label class="dz-seg">Cambia cada<select data-seg>${[4, 5, 6, 8, 10, 12].map((n) => `<option${Number(d.hero.segundos) === n ? ' selected' : ''}>${n}</option>`).join('')}</select>segundos</label>` : ''}
+      </div>
+      <div data-prev>${vistaPrevia()}</div>
+      <div class="dz-lista">${d.hero.banners.slice(0, cant).map((b, i) => editorBanner(b, `hero.${i}`, carrusel ? MEDIDAS.carrusel : MEDIDAS.doble, carrusel ? `Imagen ${i + 1}${i ? ' (opcional)' : ''}` : `Banner ${i + 1}`)).join('')}</div>
+      <p class="small muted" style="margin:8px 0 0">Los espacios sin imagen ni título no se muestran. Con una sola imagen, el carrusel queda fijo.</p>
+    </div>
+    ${d.bloques.map((b, i) => `<div class="card" style="margin-top:14px"><h3>Bloque "${esc(b.titulo || (i ? 'Lo más pedido' : 'Ofertas para tu negocio'))}"</h3>
+      <div class="dz-dos"><label>Título del bloque<input data-bloque="${i}" data-c="titulo" maxlength="80" value="${esc(b.titulo)}"></label><label>Bajada<input data-bloque="${i}" data-c="texto" maxlength="160" value="${esc(b.texto)}"></label></div>
+      <div class="dz-lista">${editorBanner(b.banner, `bloque.${i}`, MEDIDAS.alto, 'Imagen principal del bloque')}</div></div>`).join('')}
+    <div class="card" style="margin-top:14px"><h3>Información de compra en la ficha de producto</h3>
+      <div class="dz-dos">
+        ${campoFicha('pagos', 'Pagos (título)')}${campoFicha('textoEnlacePagos', 'Texto del enlace de pagos', { ayuda: 'Lleva a la sección Formas de pago de la página Mayoristas' })}
+        ${campoFicha('envios', 'Envíos (título)')}${campoFicha('despacho', 'Envíos (detalle)')}
+        ${campoFicha('devolucion', 'Devolución (título)', { ayuda: 'Vacío: no se muestra' })}${campoFicha('textoEnlaceTerminos', 'Texto del enlace de términos')}
+        ${campoFicha('modalidad', 'Modalidad')}${campoFicha('modalidadDetalle', 'Modalidad (detalle)')}
+        ${campoFicha('disponibilidad', 'Texto de stock disponible')}
+      </div></div>
+    <div class="card" style="margin-top:14px"><h3>Página Mayoristas</h3>
+      <div class="dz-dos">
+        <label class="full">Texto de presentación<textarea data-pm rows="3">${esc(d.paginaMayoristas || '')}</textarea></label>
+        ${campoFicha('infoPagos', 'Formas de pago', { area: true, full: true })}${campoFicha('textoTerminos', 'Términos y condiciones', { area: true, full: true, rows: 4 })}
+      </div></div>
+    <div class="dz-barra"><span class="small muted" data-estado>${cambios ? 'Hay cambios sin guardar' : ''}</span><button class="btn" data-original${r.personalizado ? '' : ' disabled'}>Volver al diseño original</button><button class="btn primary" data-guardar>Guardar diseño</button></div>`;
+    conectar();
+  };
+  const bannerDe = (ruta) => { const [k, i] = ruta.split('.'); return k === 'hero' ? d.hero.banners[i] : d.bloques[i].banner; };
+  const conectar = () => {
+    el.querySelectorAll('input[name=dz-modo]').forEach((x) => x.onchange = () => { d.hero.modo = x.value; marcar(); pintar(); });
+    el.querySelector('[data-seg]')?.addEventListener('change', (e) => { d.hero.segundos = Number(e.target.value); marcar(); });
+    el.querySelectorAll('[data-ruta]').forEach((caja) => {
+      const b = bannerDe(caja.dataset.ruta);
+      caja.querySelectorAll('[data-c]').forEach((inp) => inp.oninput = () => { b[inp.dataset.c] = inp.value; marcar(); if (caja.dataset.ruta.startsWith('hero')) el.querySelector('[data-prev]').innerHTML = vistaPrevia(); });
+      caja.querySelector('[data-quitar-img]')?.addEventListener('click', () => { b.imagen = ''; marcar(); pintar(); });
+      caja.querySelector('[data-subir]').onchange = async (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        try { const img = await VG.achicarFoto(file, 2000); const x = await VG.post('/api/tienda/diseno/imagen', img); b.imagen = x.archivo; marcar(); pintar(); } catch (err) { VG.toast(err.message, true); }
+      };
+    });
+    el.querySelectorAll('[data-bloque]').forEach((inp) => inp.oninput = () => { d.bloques[inp.dataset.bloque][inp.dataset.c] = inp.value; marcar(); });
+    el.querySelectorAll('[data-f]').forEach((inp) => inp.oninput = () => { d.ficha[inp.dataset.f] = inp.value; marcar(); });
+    el.querySelector('[data-pm]').oninput = (e) => { d.paginaMayoristas = e.target.value; marcar(); };
+    el.querySelector('[data-guardar]').onclick = async (e) => {
+      e.target.disabled = true;
+      try { const x = await VG.put('/api/tienda/diseno', d); Object.assign(d, JSON.parse(JSON.stringify(x.diseno))); r.personalizado = true; cambios = false; VG.toast('Diseño guardado: la tienda se actualiza en unos minutos'); pintar(); }
+      catch (err) { VG.toast(err.message, true); e.target.disabled = false; }
+    };
+    el.querySelector('[data-original]').onclick = async () => {
+      if (!VG.confirm('Se borran los textos e imágenes que cambiaste y la tienda vuelve a su diseño original. ¿Seguimos?')) return;
+      try { await VG.del('/api/tienda/diseno'); VG.toast('Diseño original restaurado'); disenoTienda(el); } catch (err) { VG.toast(err.message, true); }
+    };
+  };
+  pintar();
+}
+
 // ═════════════ Publicación automática de la tienda (FTP) ═════════════
 async function publicacionConfig(el) {
   const d = await VG.get('/api/tienda/publicacion');
@@ -913,6 +1006,7 @@ VG.MODULES = [
   { id: 'mi-tienda', label: 'Ecommerce', icon: '🛍️', group: 'Ventas', title: 'Ecommerce', desc: 'Tu tienda online de venta directa.', tabs: [
     { label: 'Pedidos', crud: { entity: 'pedidos', canCreate: false, load: async () => (await VG.get('/api/r/pedidos')).filter((p) => ['Ecommerce', 'Vixan Market', 'Venta directa'].includes(p.plataforma)), sort: byDateDesc(), chips: { k: 'pago', options: [['Pendiente', 'Sin pagar'], ['Pagado', 'Pagados']] }, columns: pedidosCrud.columns, onRow: verPedido } },
     { label: 'Mi tienda', render: tiendaConfig },
+    { label: 'Diseño', render: disenoTienda },
     { label: 'Compradores', render: renderCompradores },
     { label: 'Promociones', crud: { entity: 'tienda_promos', columns: [{ k: 'sku', label: 'SKU' }, { k: 'tipo', label: 'Tipo' }, { k: 'valor', label: 'Valor', num: true }, { k: 'desde', label: 'Desde', fmt: date }, { k: 'hasta', label: 'Hasta', fmt: date }, { k: 'etiqueta', label: 'Etiqueta' }, { k: 'activa', label: 'Vigente', get: (r) => (r.activa && VG.today() >= r.desde && VG.today() <= r.hasta ? 'Vigente' : 'No vigente'), fmt: tb }], form: [{ k: 'sku', label: 'SKU', type: 'select', options: prodOptions }, { k: 'tipo', label: 'Tipo', type: 'select', options: ['Porcentaje', 'Monto fijo', '2x1'] }, { k: 'valor', label: 'Valor', type: 'number' }, { k: 'etiqueta', label: 'Etiqueta' }, { k: 'desde', label: 'Desde', type: 'date' }, { k: 'hasta', label: 'Hasta', type: 'date' }, { k: 'activa', label: 'Activa', type: 'checkbox', default: true }], newLabel: '+ Nueva promoción' } },
   ] },

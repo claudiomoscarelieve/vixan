@@ -173,6 +173,27 @@ En **Mi tienda → Cobros y envíos** configurás:
 
 En **Mi tienda → Correo para avisos** cargá una casilla de tu dominio (en DonWeb: panel del hosting → Correo). Normalmente: servidor `mail.tudominio.com.ar`, seguridad **SSL (puerto 465)**, usuario y contraseña de la casilla. Con **Enviar email de prueba** comprobás que funcione. Vixan lo usa para avisarte de cuentas nuevas, confirmarle al comprador que su cuenta está aprobada y enviar los enlaces para recuperar contraseñas.
 
+### Diseño de la tienda
+
+En **Ecommerce → Diseño** cambiás lo que se ve en la tienda sin tocar código. Al tocar **Guardar diseño**, la tienda se actualiza sola en unos minutos (con la publicación automática activada).
+
+**Portada.** Elegí cómo se muestra:
+
+| Opción | Cómo se ve | Medida ideal de cada imagen |
+|---|---|---|
+| **Carrusel** | De 1 a 3 imágenes de ancho completo que pasan solas cada tantos segundos (4 a 12). Se frena cuando el mouse está encima y se puede deslizar con el dedo | 1600 × 500 px |
+| **Dos banners** | 2 imágenes una al lado de la otra (en el celular, una abajo de la otra) | 1200 × 600 px |
+
+Cada imagen puede llevar título, texto y enlace; los tres son opcionales. Sin imagen, se usa el color de la marca. Los espacios sin imagen ni título no se muestran. Las imágenes se achican solas antes de subirlas. Si cambiás de Carrusel a Dos banners y guardás, la tercera imagen se borra.
+
+**Bloques "Ofertas para tu negocio" y "Lo más pedido".** Cambiás el título y la bajada de cada bloque y su imagen principal, la vertical que acompaña a los productos (ideal 600 × 800 px), con su título, texto y enlace.
+
+**Información de compra en la ficha de producto.** Los textos de pagos, envíos y devolución que aparecen debajo del botón de compra, los textos de sus enlaces, la modalidad y el texto de stock disponible. Si dejás vacía la devolución, no se muestra.
+
+**Página Mayoristas.** El texto de presentación, las formas de pago y los términos y condiciones (a esas secciones llevan los enlaces de la ficha).
+
+En **Enlace al tocarlo** podés elegir de la lista (Ofertas, Novedades, una categoría…) o escribir una dirección. **Volver al diseño original** borra tus cambios y las imágenes subidas.
+
 ## Facturar con ARCA
 
 Vixan emite facturas A, B o C con CAE a nombre de tu CUIT. La conexión se configura una sola vez, en **Configuración → Facturación electrónica (ARCA)**, y conviene empezar en **modo prueba**, donde las facturas no tienen validez fiscal.

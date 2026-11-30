@@ -57,8 +57,26 @@ const grilla = (lista, cfg) => lista.length
 
 function banner(b, extra = '') {
   const fondo = b.imagen ? ` style="background-image:url('${esc(b.imagen)}')"` : '';
-  return `<a class="banner${b.imagen ? ' con-img' : ''} ${extra}" href="${esc(b.enlace || '#')}"${fondo}>
-  <div><strong>${esc(b.titulo)}</strong>${b.texto ? `<span>${esc(b.texto)}</span>` : ''}</div><i>${ICON.flecha}</i></a>`;
+  const conTexto = b.titulo || b.texto;
+  const etiqueta = conTexto ? '' : ` aria-label="${esc(b.enlace ? 'Ver más' : 'Imagen')}"`;
+  const tag = b.enlace ? 'a' : 'div';
+  return `<${tag} class="banner${b.imagen ? ' con-img' : ''}${conTexto ? '' : ' sin-texto'} ${extra}"${b.enlace ? ` href="${esc(b.enlace)}"` : ''}${fondo}${etiqueta}>
+  ${conTexto ? `<div>${b.titulo ? `<strong>${esc(b.titulo)}</strong>` : ''}${b.texto ? `<span>${esc(b.texto)}</span>` : ''}</div>` : '<div></div>'}${b.enlace ? `<i>${ICON.flecha}</i>` : ''}</${tag}>`;
+}
+
+// Portada: carrusel de 1 a 3 imágenes que pasan solas, o dos banners juntos
+function portada(cfg) {
+  const bs = (cfg.banners || []).filter((b) => b.titulo || b.texto || b.imagen);
+  if (!bs.length) return '';
+  const modo = cfg.hero?.modo === 'carrusel' ? 'carrusel' : 'doble';
+  if (modo === 'doble') return `<section class="banners envoltura${bs.length === 1 ? ' uno' : ''}">${bs.slice(0, 2).map((b, i) => banner(b, `b${i}`)).join('')}</section>`;
+  const slides = bs.slice(0, 3);
+  const varias = slides.length > 1;
+  return `<section class="carrusel envoltura" aria-roledescription="carrusel" aria-label="Destacados"${varias ? ` data-carrusel data-segundos="${Number(cfg.hero?.segundos) || 6}"` : ''}>
+  <div class="carrusel-ventana"><div class="carrusel-pista">${slides.map((b, i) => banner(b, `b${i} slide${i ? '' : ' actual'}`).replace(/^<(a|div) /, `<$1 role="group" aria-roledescription="diapositiva" aria-label="${i + 1} de ${slides.length}"${i ? ' aria-hidden="true" tabindex="-1"' : ''} `)).join('')}</div></div>
+  ${varias ? `<button class="carrusel-flecha ant" type="button" data-ant aria-label="Anterior">${ICON.flecha}</button><button class="carrusel-flecha sig" type="button" data-sig aria-label="Siguiente">${ICON.flecha}</button>
+  <div class="carrusel-puntos">${slides.map((_, i) => `<button type="button" data-ir="${i}" aria-label="Ver ${i + 1}"${i ? '' : ' aria-current="true"'}></button>`).join('')}</div>` : ''}
+</section>`;
 }
 
 const migas = (items) => `<nav class="migas"><a href="/">Inicio</a>${items.map(([t, h]) => h ? ` / <a href="${esc(h)}">${esc(t)}</a>` : ` / <span>${esc(t)}</span>`).join('')}</nav>`;
@@ -130,7 +148,6 @@ ${wa ? `<a class="wa-flotante" href="https://wa.me/${esc(wa)}?text=${encodeURICo
 // ---------- Páginas ----------
 function inicio(cfg, fuente) {
   const cats = fuente.categorias();
-  const banners = (cfg.banners || []).map((b, i) => banner(b, `b${i}`)).join('');
   const secciones = cats.map((c) => `<section class="seccion envoltura">
   <div class="seccion-cab"><div><h2>${esc(c.nombre)}</h2><p>Detalles para tu negocio</p></div><a class="ver-todo" href="/c/${c.slug}">Ver toda la colección ${ICON.flecha}</a></div>
   ${c.subcategorias.length
@@ -148,7 +165,7 @@ function inicio(cfg, fuente) {
 </section>`;
   }).join('');
   return layout(cfg, fuente, {
-    cuerpo: `${banners ? `<section class="banners envoltura">${banners}</section>` : ''}${secciones}${ofertas}`,
+    cuerpo: `${portada(cfg)}${secciones}${ofertas}`,
   });
 }
 
@@ -258,9 +275,9 @@ function producto(cfg, fuente, p, urlAbsoluta = '') {
       </div>
 
       <ul class="ficha-servicios">
-        <li><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><div><b>${esc(compra.pagos || 'Pago con Mercado Pago o transferencia')}</b><a href="/mayoristas#pagos">Ver información de pago</a></div></li>
+        <li><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><div><b>${esc(compra.pagos || 'Pago con Mercado Pago o transferencia')}</b><a href="/mayoristas#pagos">${esc(compra.textoEnlacePagos || 'Ver información de pago')}</a></div></li>
         <li><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg><div><b>${esc(compra.envios || 'Envíos a todo el país')}</b><span>${esc(compra.despacho || 'Despachamos al acreditarse el pago; el costo del envío se coordina con la tienda.')}</span></div></li>
-        ${compra.devolucion !== '' ? `<li><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6Z"/><path d="m9 12 2 2 4-4"/></svg><div><b>${esc(compra.devolucion || 'Garantía de devolución de 30 días')}</b><a href="${esc(compra.terminos || '/mayoristas#terminos')}">Términos y condiciones</a></div></li>` : ''}
+        ${compra.devolucion !== '' ? `<li><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6Z"/><path d="m9 12 2 2 4-4"/></svg><div><b>${esc(compra.devolucion || 'Garantía de devolución de 30 días')}</b><a href="${esc(compra.terminos || '/mayoristas#terminos')}">${esc(compra.textoEnlaceTerminos || 'Términos y condiciones')}</a></div></li>` : ''}
       </ul>
 
       <div class="compartir"><span>Compartir</span>${compartir.map(([n, href, d]) => `<a href="${esc(href)}" target="_blank" rel="noopener" aria-label="Compartir en ${n}" title="${n}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></a>`).join('')}<button type="button" data-copiar="${esc(urlAbsoluta)}" aria-label="Copiar enlace" title="Copiar enlace"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button></div>

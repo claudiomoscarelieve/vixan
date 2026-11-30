@@ -4,6 +4,13 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.15.0 + Vixan Tienda 0.7.0 — 30/11/2026
+**Diseño de la tienda editable desde Vixan** (Ecommerce → Diseño):
+- **Portada** con dos formatos: carrusel de 1 a 3 imágenes que pasan solas (cada 4 a 12 segundos; se frena con el mouse encima, se desliza con el dedo, respeta "reducir movimiento") o dos banners al mismo tiempo. Cada imagen con título, texto y enlace opcionales.
+- **Imagen principal de los bloques** "Ofertas para tu negocio" y "Lo más pedido", con su título, bajada y enlace.
+- **Textos de la ficha de producto** (pagos, envíos, devolución, enlaces, modalidad, stock disponible) y de la **página Mayoristas**.
+- Vista previa de la portada, imágenes achicadas en el navegador y guardadas en la base (entran en las copias); las que dejan de usarse se borran. Al publicar se copian al hosting junto con las fotos de productos. "Volver al diseño original" restaura el config.json.
+
 ## 1.14.0 — 30/11/2026
 **Nueva pantalla de Integraciones**:
 - Indicadores arriba (cuentas conectadas, para revisar, sin conectar, canales sin usar), lista de canales a la izquierda y, a la derecha, las cuentas del canal elegido con publicaciones o productos, ventas de 7 días, última sincronización, errores y estado.

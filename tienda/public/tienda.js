@@ -527,6 +527,36 @@
   }
 
 
+  // ---------- Carrusel de la portada ----------
+  $$('[data-carrusel]').forEach((car) => {
+    const pista = car.querySelector('.carrusel-pista');
+    const slides = [...pista.children];
+    const puntos = [...car.querySelectorAll('[data-ir]')];
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ms = Math.max(3, Number(car.dataset.segundos) || 6) * 1000;
+    let i = 0; let reloj = null; let pausa = false;
+    const ir = (n) => {
+      i = (n + slides.length) % slides.length;
+      pista.style.transform = `translateX(${-100 * i}%)`;
+      slides.forEach((s, k) => { const v = k === i; s.classList.toggle('actual', v); s.toggleAttribute('aria-hidden', !v); if (v) s.removeAttribute('tabindex'); else s.setAttribute('tabindex', '-1'); });
+      puntos.forEach((p, k) => p.setAttribute('aria-current', k === i ? 'true' : 'false'));
+    };
+    const arrancar = () => { clearInterval(reloj); if (!quieto && !pausa && !document.hidden) reloj = setInterval(() => ir(i + 1), ms); };
+    car.querySelector('[data-ant]')?.addEventListener('click', () => { ir(i - 1); arrancar(); });
+    car.querySelector('[data-sig]')?.addEventListener('click', () => { ir(i + 1); arrancar(); });
+    puntos.forEach((p) => p.addEventListener('click', () => { ir(Number(p.dataset.ir)); arrancar(); }));
+    car.addEventListener('mouseenter', () => { pausa = true; clearInterval(reloj); });
+    car.addEventListener('mouseleave', () => { pausa = false; arrancar(); });
+    car.addEventListener('focusin', () => { pausa = true; clearInterval(reloj); });
+    car.addEventListener('focusout', () => { pausa = false; arrancar(); });
+    document.addEventListener('visibilitychange', arrancar);
+    // Deslizar con el dedo
+    let x0 = null;
+    car.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; clearInterval(reloj); }, { passive: true });
+    car.addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) ir(i + (dx < 0 ? 1 : -1)); arrancar(); }, { passive: true });
+    arrancar();
+  });
+
   // ---------- Ojo en los campos de contraseña ----------
   const OJO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
   const OJO_NO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';

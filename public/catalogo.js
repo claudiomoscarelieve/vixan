@@ -36,11 +36,10 @@ function selectorProducto(placeholder, filtro = () => true) {
 // ═════════════ Detalle de un producto ═════════════
 // ═════════════ Fotos del producto (se publican en la tienda) ═════════════
 // Achica la foto en el navegador (lado mayor 1600 px, JPG) antes de subirla: carga rápido y ocupa poco.
-function achicarFoto(file) {
+function achicarFoto(file, max = 1600) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(file); const img = new Image();
-    img.onload = () => {
-      const max = 1600; const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const w = Math.round(img.naturalWidth * k); const h = Math.round(img.naturalHeight * k);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
@@ -51,6 +50,7 @@ function achicarFoto(file) {
     img.src = url;
   });
 }
+VG.achicarFoto = achicarFoto; // también la usa Ecommerce → Diseño
 function modalFotos(p, ctx) {
   const body = VG.h(`<div>
     <p class="muted small">Las fotos se muestran en la tienda en este orden: la primera es la principal. Se achican solas antes de subirlas. Hasta 12 por producto.</p>

@@ -15,6 +15,7 @@ const cuentas = require('./cuentas');
 const checkout = require('./checkout');
 const publicador = require('./publicador');
 const fotos = require('./fotos');
+const diseno = require('./diseno');
 require('./avisos'); // emails al comprador cuando cambia el estado de su pedido
 const { facturaHTML } = require('./factura-html');
 const STOCK_ENTITIES = new Set(['lotes', 'pedidos', 'productos']);
@@ -110,7 +111,7 @@ app.post('/api/auth/logout', (req, res) => {
 app.use('/api/hooks', integrar.publicRouter);
 
 // Vixan Tienda: registro e ingreso de compradores (lo usa la tienda desde el navegador; sin sesión de Vixan)
-app.use('/api/v1/tienda/publico', cuentas.publico, checkout.publico, fotos.publico);
+app.use('/api/v1/tienda/publico', cuentas.publico, checkout.publico, fotos.publico, diseno.publico);
 // Notificaciones de pago de Mercado Pago para la tienda
 app.use('/api/v1/tienda/mp', checkout.webhook);
 
@@ -168,6 +169,7 @@ app.get('/api/secretos/:tipo', (req, res) => {
 });
 app.use('/api/tienda/cuentas', cuentas.panel);
 app.use('/api/tienda/cobros', checkout.panel);
+app.use('/api/tienda/diseno', diseno.panel);
 app.use('/api/tienda/publicacion', publicador.panel);
 app.use('/api/correo', cuentas.correoRouter);
 app.use('/api/tienda', tienda.router);
