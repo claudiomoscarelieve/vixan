@@ -34,6 +34,62 @@ function selectorProducto(placeholder, filtro = () => true) {
 }
 
 // ═════════════ Detalle de un producto ═════════════
+// ═════════════ Fotos del producto (se publican en la tienda) ═════════════
+// Achica la foto en el navegador (lado mayor 1600 px, JPG) antes de subirla: carga rápido y ocupa poco.
+function achicarFoto(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const max = 1600; const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k); const h = Math.round(img.naturalHeight * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      ok({ datos: c.toDataURL('image/jpeg', 0.85), ancho: w, alto: h });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error(`${file.name}: no es una imagen que el navegador pueda abrir`)); };
+    img.src = url;
+  });
+}
+function modalFotos(p, ctx) {
+  const body = VG.h(`<div>
+    <p class="muted small">Las fotos se muestran en la tienda en este orden: la primera es la principal. Se achican solas antes de subirlas. Hasta 12 por producto.</p>
+    <div data-lista style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:12px 0"></div>
+    <label class="btn primary" style="display:inline-flex;cursor:pointer">＋ Agregar fotos<input type="file" accept="image/*" multiple data-subir style="display:none"></label>
+    <span class="small muted" data-progreso style="margin-left:10px"></span>
+    ${p.market ? '' : '<div class="note warn" style="margin-top:12px">Este producto no está marcado para publicar en la tienda: las fotos se ven en la tienda cuando lo marques.</div>'}
+  </div>`);
+  const m = VG.modal({ title: `Fotos · ${p.nombre}`, body, wide: true, footer: false });
+  const lista = body.querySelector('[data-lista]'); const prog = body.querySelector('[data-progreso]');
+  let fotos = [];
+  const pintar = () => {
+    lista.innerHTML = fotos.map((f, i) => `<div class="card" style="padding:8px;display:flex;flex-direction:column;gap:6px" data-id="${f.id}">
+      <img src="/api/catalogo/fotos/${f.id}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#f1f5f9">
+      <div class="small muted">${i === 0 ? 'Principal' : `Foto ${i + 1}`} · ${Math.round(f.bytes / 1024)} KB</div>
+      <div style="display:flex;justify-content:space-between"><span><button class="icon-btn" data-mover="-1" title="Mover antes"${i === 0 ? ' disabled' : ''}>←</button><button class="icon-btn" data-mover="1" title="Mover después"${i === fotos.length - 1 ? ' disabled' : ''}>→</button></span><button class="icon-btn" data-borrar title="Borrar">✕</button></div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">Todavía no tiene fotos.</div>';
+  };
+  const cargar = async () => { fotos = await VG.get(`/api/catalogo/productos/${p.id}/fotos`); pintar(); };
+  lista.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = Number(b.closest('[data-id]').dataset.id);
+    try {
+      if (b.hasAttribute('data-borrar')) { if (!VG.confirm('¿Borrar esta foto?')) return; fotos = await VG.del(`/api/catalogo/productos/${p.id}/fotos/${id}`); }
+      else { const i = fotos.findIndex((f) => f.id === id); const j = i + Number(b.dataset.mover); [fotos[i], fotos[j]] = [fotos[j], fotos[i]]; fotos = await VG.post(`/api/catalogo/productos/${p.id}/fotos/orden`, { ids: fotos.map((f) => f.id) }); }
+      pintar();
+    } catch (err) { VG.toast(err.message, true); }
+  });
+  body.querySelector('[data-subir]').addEventListener('change', async (e) => {
+    const archivos = [...e.target.files]; e.target.value = '';
+    for (const [i, file] of archivos.entries()) {
+      prog.textContent = `Subiendo ${i + 1} de ${archivos.length}…`;
+      try { const r = await achicarFoto(file); fotos = await VG.post(`/api/catalogo/productos/${p.id}/fotos`, r); pintar(); }
+      catch (err) { VG.toast(err.message, true); }
+    }
+    prog.textContent = archivos.length ? 'Listo. Se publican en la tienda en unos minutos.' : '';
+  });
+  cargar().catch((err) => VG.toast(err.message, true));
+}
+
 function detalle(p, ctx) {
   const lineas = (pares) => pares.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid #f1f5f9"><span class="muted">${esc(k)}</span><b>${v}</b></div>`).join('');
   const precios = [['Precio general', money(p.precio_general)], ...C.data.listas.map((l) => [l.nombre, p.precios_lista[l.id] == null ? '<span class="muted">sin precio</span>' : money(p.precios_lista[l.id])])];
@@ -52,6 +108,7 @@ function detalle(p, ctx) {
   const btn = (label, fn, tone = '') => { const b = VG.h(`<button class="btn ${tone}">${esc(label)}</button>`); b.onclick = fn; pie.appendChild(b); };
   btn('Eliminar', async () => { if (!VG.confirm(`¿Eliminar ${p.sku} del catálogo?`)) return; await VG.del(`/api/r/productos/${p.id}`); m.close(); VG.toast('Producto eliminado'); ctx?.reload(); }, 'danger');
   if (p.tipo === 'combo' || p.tipo === 'caja') btn('Editar componentes', () => { m.close(); editorArmado(p.tipo, p, ctx); });
+  btn('📷 Fotos', () => { m.close(); modalFotos(p, ctx); });
   btn('Editar', () => { m.close(); ctx?.openForm(p); });
   btn('Cerrar', () => m.close(), 'primary');
   m.el.querySelector('.modal').appendChild(pie);
@@ -92,7 +149,7 @@ function tabCatalogo(el) {
       { k: 'market', label: 'Tienda', fmt: (v) => (v ? badge('En la tienda', 'ok') : '—') },
       { k: 'woo_id', label: 'Woo', fmt: (v) => (v ? '🟣' : '—') },
     ],
-    rowActions: (r, ctx) => [{ label: 'Detalles', onClick: () => detalle(r, ctx) }],
+    rowActions: (r, ctx) => [{ label: 'Detalles', onClick: () => detalle(r, ctx) }, { label: '📷 Fotos', onClick: () => modalFotos(r, ctx) }],
     form: formProducto,
     beforeSave: (d, row) => { if (!row && d.tipo !== 'unidad') d.componentes = []; return d; },
     toolbar: (ctx) => [

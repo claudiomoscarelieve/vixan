@@ -135,7 +135,7 @@ async function procesarPago(t, pagoId) {
     if (pagado + 0.01 < r2(pedido.total)) cambios.notas_pago = `Mercado Pago aprobó ${pesos(pagado)} y el pedido es de ${pesos(pedido.total)}: revisar`;
     else {
       Object.assign(cambios, { pago: 'Pagado', pagado_en: new Date().toISOString() });
-      if (pedido.estado === 'pendiente') cambios.estado = 'para_armar';
+      if (pedido.estado === 'pendiente') { cambios.estado = 'para_armar'; cambios.aviso_estado = 'para_armar'; } // el email de pago ya dice que se está preparando
     }
     store.update(t, 'pedidos', pedido.id, cambios);
     store.logEvent(t, null, 'tienda_pago', `Pedido ${pedido.numero} pagado con Mercado Pago (${pago.id})`);
@@ -225,7 +225,7 @@ publico.post('/:tid/pedido', responder(async (req) => {
     cliente: cuenta.razon_social, cliente_id: cuenta.cliente_id || null, tienda_cuenta_id: cuenta.id, doc: cuenta.cuit, condicion_iva: datos.condicion_iva || '',
     contacto: cuenta.nombre, email: cuenta.email, telefono: cuenta.telefono, ...dir,
     tipo_envio: envio.nombre, items, subtotal: q.subtotal, descuento: q.descuento, iva: q.iva, total: q.total, costo_envio: 0, comision: 0, impuestos: 0,
-    deposito: 'Central', pago: 'Pendiente', metodo_pago: pago.nombre, estado: 'pendiente', notas: texto(b.notas, 1000), aviso_minimo: q.avisoMinimo || '',
+    deposito: 'Central', pago: 'Pendiente', metodo_pago: pago.nombre, estado: 'pendiente', aviso_estado: 'pendiente', notas: texto(b.notas, 1000), aviso_minimo: q.avisoMinimo || '',
   });
   store.logEvent(t, null, 'tienda_pedido', `Pedido ${pedido.numero} de ${cuenta.razon_social} por ${pesos(pedido.total)} (${pago.nombre})`);
   try { require('./woo').programarEnvioStock(t); } catch { /* sin WooCommerce */ }
@@ -315,7 +315,7 @@ panel.put('/', soloAdmin, wrap(async (req) => {
     if (!r || !r.ok) throw error(400, 'Mercado Pago no aceptó ese Access Token. Copialo de nuevo desde Tus integraciones → Credenciales de producción.');
     store.setSetting(t, 'mercadopago', { access_token: token, cuenta: j.nickname || j.email || String(j.id || ''), prueba: token.startsWith('TEST-') });
   }
-  const campos = ['pago_mp', 'pago_transf', 'pago_coordinar', 'datos_transferencia', 'texto_coordinar', 'retiro', 'retiro_direccion', 'retiro_horario', 'envio_coordinar', 'minimo_inicial', 'descuento_desde', 'descuento_pct', 'precio_con_iva', 'iva_pct', 'mp_cancelar_horas'];
+  const campos = ['pago_mp', 'pago_transf', 'pago_coordinar', 'datos_transferencia', 'texto_coordinar', 'retiro', 'retiro_direccion', 'retiro_horario', 'envio_coordinar', 'minimo_inicial', 'descuento_desde', 'descuento_pct', 'precio_con_iva', 'iva_pct', 'mp_cancelar_horas', 'avisos_estado'];
   const actual = store.getSettings(t).tienda || {};
   const nuevo = { ...actual };
   for (const k of campos) if (b[k] !== undefined) nuevo[k] = typeof b[k] === 'string' ? b[k].slice(0, 2000) : b[k];

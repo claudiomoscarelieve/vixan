@@ -664,7 +664,7 @@ async function cobrosConfig(el) {
   const valores = {
     pago_mp: def('pago_mp', false), mp_token: d.mp_token, pago_transf: def('pago_transf', true), datos_transferencia: t.datos_transferencia || '',
     pago_coordinar: def('pago_coordinar', false), texto_coordinar: t.texto_coordinar || '',
-    retiro: def('retiro', true), retiro_direccion: t.retiro_direccion || '', retiro_horario: t.retiro_horario || '', envio_coordinar: def('envio_coordinar', true),
+    avisos_estado: def('avisos_estado', true), retiro: def('retiro', true), retiro_direccion: t.retiro_direccion || '', retiro_horario: t.retiro_horario || '', envio_coordinar: def('envio_coordinar', true),
     minimo_inicial: t.minimo_inicial ?? '', descuento_desde: t.descuento_desde ?? '', descuento_pct: t.descuento_pct ?? '', precio_con_iva: def('precio_con_iva', false), iva_pct: def('iva_pct', 21), mp_cancelar_horas: def('mp_cancelar_horas', 48),
   };
   const fPagos = [
@@ -680,6 +680,7 @@ async function cobrosConfig(el) {
     { k: 'retiro', label: 'Retiro en el depósito', type: 'checkbox', full: true },
     { k: 'retiro_direccion', label: 'Dirección de retiro' }, { k: 'retiro_horario', label: 'Horario de retiro', placeholder: 'Lunes a viernes de 9 a 17' },
     { k: 'envio_coordinar', label: 'Envío a coordinar (el costo se arregla después)', type: 'checkbox', full: true },
+    { k: 'avisos_estado', label: 'Avisar al comprador por email cuando su pedido pasa a preparación, está listo para retirar o despachado, se entrega o se cancela', type: 'checkbox', full: true },
   ];
   const fCond = [
     { k: 'minimo_inicial', label: 'Compra mínima inicial (se avisa, no se exige)', type: 'number' },

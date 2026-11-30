@@ -4,6 +4,13 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.12.0 + Vixan Tienda 0.6.2 — 30/11/2026
+**Fotos de productos y avisos de estado al comprador**:
+- **📷 Fotos** en Catálogo (en cada producto y en Detalles): subir varias a la vez desde la computadora o el celular, achicadas en el navegador (lado mayor 1600 px, JPG), ordenar, elegir la principal y borrar; hasta 12 por producto. Se guardan en la base de Vixan, así entran en las copias de seguridad.
+- La tienda las recibe con el catálogo y, al publicarse, las copia al hosting (carpeta `/fotos`): no depende del servidor de Vixan para mostrarlas. Cambiar una foto dispara la publicación automática. Solo se sirven fotos de productos publicados.
+- **Avisos por email al comprador** de los pedidos de la tienda: en preparación, listo para retirar, despachado (con transporte y seguimiento), entregado y cancelado (con el motivo si fue por falta de pago). Funcionan con cualquier forma de cambiar el estado. Se activan o desactivan en Cobros y envíos.
+- El envío sigue a coordinar (decisión del 30/11).
+
 ## 1.11.0 + Vixan Tienda 0.6.1 — 30/11/2026
 **Publicación automática de la tienda desde Vixan**:
 - **Mi tienda → Publicación automática**: diseño de la tienda (carpeta de `tienda/clientes/`), servidor, usuario, contraseña y carpeta del FTP, conexión segura. La contraseña se guarda en Vixan y no viaja en la configuración general.

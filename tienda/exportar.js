@@ -93,6 +93,22 @@ Options -Indexes
     archivos.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   }
 
+  // Fotos subidas a Vixan: se copian al sitio (carpeta /fotos) y las páginas apuntan a la copia local.
+  // Así la tienda no depende del servidor de Vixan para mostrar imágenes.
+  const fotos = new Map(); // archivo → dirección original
+  const RE_FOTO = /https?:\/\/[^"'\s<>)\\]+\/api\/v1\/tienda\/publico\/[\w-]+\/fotos\/(\d+-[a-f0-9]{10}\.(?:jpg|png|webp))/g;
+  for (const [rel, contenido] of archivos) {
+    if (typeof contenido !== 'string' || !contenido.includes('/fotos/')) continue;
+    archivos.set(rel, contenido.replace(RE_FOTO, (url, nombre) => { fotos.set(nombre, url); return `/fotos/${nombre}`; }));
+  }
+  for (const [nombre, url] of fotos) {
+    let bytes = cfg._leerFoto ? cfg._leerFoto(nombre) : null;
+    if (!bytes) { try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (r.ok) bytes = Buffer.from(await r.arrayBuffer()); } catch { /* sin foto */ } }
+    if (bytes) archivos.set(`fotos/${nombre}`, bytes);
+  }
+  // Las redes sociales necesitan la dirección completa de la imagen
+  if (base) for (const [rel, contenido] of archivos) if (typeof contenido === 'string' && contenido.includes('og:image" content="/')) archivos.set(rel, contenido.replace(/(og:image" content=")\//g, `$1${base}/`));
+
   // Escribir y armar el manifiesto (hash de cada archivo: sirve para subir solo lo que cambió)
   fs.rmSync(destino, { recursive: true, force: true });
   const manifiesto = {};

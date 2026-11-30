@@ -68,6 +68,7 @@ async function publicar(t, { forzar = false, motivo = 'automática' } = {}) {
   try {
     const cfg = armarConfig(t);
     cfg._datos = require('./tienda').catalogoParaTienda(t);
+    cfg._leerFoto = (nombre) => require('./fotos').leer(t, nombre);
     const { publicar: subir } = require('../tienda/publicar');
     const lineas = [];
     const r = await subir({ cfg, clave: ftpDe(t).clave, forzar, log: (m) => lineas.push(String(m)) });

@@ -27,6 +27,9 @@ function catalogoParaTienda(t) {
   const ctx = catalogo.contexto(t);
   const lista = listaElegida(ctx, cfg.lista);
   const ocultos = new Set(String(cfg.ocultos || '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean));
+  const fotos = require('./fotos');
+  const fotosDe = fotos.porProducto(t);
+  const idPub = require('./cuentas').idPublico(t);
   const productos = [];
   for (const p of ctx.productos) {
     if (!p.market || p.activo === false || ocultos.has(String(p.sku))) continue;
@@ -47,7 +50,8 @@ function catalogoParaTienda(t) {
       nuevo: !!p.nuevo,
       destacado: !!p.destacado,
       descripcion: p.descripcion || '',
-      imagenes: String(p.imagenes || '').split(/\s+/).filter((u) => /^https?:\/\//i.test(u)),
+      // Primero las fotos subidas a Vixan, después las direcciones cargadas a mano
+      imagenes: [...(fotosDe.get(Number(p.id)) || []).map((f) => fotos.urlPublica(idPub, f)), ...String(p.imagenes || '').split(/\s+/).filter((u) => /^https?:\/\//i.test(u))],
       caracteristicas: [['Marca', p.marca], ['Fabricante', p.fabricante], ['Medidas', medidas], ['Peso', p.peso_kg ? `${n0(p.peso_kg)} kg` : ''], ['Código de barras', p.ean]]
         .filter(([, v]) => v),
       actualizado: p._updated,

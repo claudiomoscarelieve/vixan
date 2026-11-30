@@ -114,7 +114,8 @@ Sirve también para actualizar precios en masa: exportá el catálogo, cambiá l
 Si tenés tienda online de Vixan, muestra los productos que marcás para publicar, con el precio de la lista que elijas y el stock disponible.
 
 - **Qué productos se ven**: en **Catálogo**, editá el producto y marcá **Publicar en la tienda**. Los productos sin precio en la lista de la tienda no se muestran.
-- **Datos para la tienda** (en la misma ficha): subcategoría, venta por bulto (por ejemplo de a 6 unidades), precio anterior para mostrarlo como oferta, novedad, descripción y fotos (una dirección https por línea).
+- **Datos para la tienda** (en la misma ficha): subcategoría, venta por bulto (por ejemplo de a 6 unidades), precio anterior para mostrarlo como oferta, novedad y descripción.
+- **Fotos**: en **Catálogo**, botón **📷 Fotos** de cada producto (o desde Detalles). Elegí una o varias fotos de tu computadora o celular: se achican solas antes de subirse, así la tienda carga rápido. La primera es la principal; con las flechas cambiás el orden y con ✕ borrás. Hasta 12 por producto. También podés seguir cargando direcciones https en el campo **Fotos** de la ficha: se muestran después de las subidas.
 - **Lista de precios**: en **Vixan Market → Mi tienda**. Ahí también ves cuántos productos están publicados y **Ver qué publica** muestra la lista exacta.
 - **Ocultar productos** sin desmarcarlos: cargá sus SKU en **SKUs que no se muestran en la tienda**.
 - **Cuándo se ven los cambios**: si tu tienda tiene la **publicación automática** activada (Mi tienda → Publicación automática), los cambios de productos, precios y stock aparecen en la tienda en pocos minutos. El estado muestra la última publicación y si hay cambios pendientes; con **Publicar ahora** no esperás.
@@ -137,6 +138,7 @@ Los clientes con cuenta aprobada confirman el pedido en la tienda (**Mi pedido �
 - **Mercado Pago**: el cliente paga en Mercado Pago y vuelve a la tienda. Cuando el pago se aprueba, el pedido se marca **Pagado** y pasa a **Para armar** solo. Si no paga en el plazo que configures (48 h por defecto), el pedido se cancela y el stock se libera. Desde el detalle del pedido puede volver a intentar el pago.
 - **Transferencia** y **a coordinar**: marcás el pago a mano en el pedido cuando lo recibís.
 - El cliente ve sus pedidos, el estado y el pago en **Mi cuenta → Mis pedidos**.
+- **Avisos por email al comprador** (si configuraste el correo y está tildado en Cobros y envíos): cuando el pedido pasa a **Para armar** ("estamos preparando tu pedido"), cuando está **listo para retirar** (pasa a Para despachar con retiro, con la dirección y el horario), cuando sale el envío (**Enviado**, con el transporte y el número de seguimiento si los cargaste), cuando se **entrega** y si se **cancela**. Se envían en el minuto siguiente al cambio, se haga desde donde se haga. Si el pago llegó por Mercado Pago no se repite el aviso de preparación, porque el email de pago ya lo dice.
 - Los renglones del pedido llevan el precio final (con descuento e IVA), así se facturan igual que los demás pedidos.
 
 En **Mi tienda → Cobros y envíos** configurás:

@@ -14,6 +14,8 @@ const tienda = require('./tienda');
 const cuentas = require('./cuentas');
 const checkout = require('./checkout');
 const publicador = require('./publicador');
+const fotos = require('./fotos');
+require('./avisos'); // emails al comprador cuando cambia el estado de su pedido
 const { facturaHTML } = require('./factura-html');
 const STOCK_ENTITIES = new Set(['lotes', 'pedidos', 'productos']);
 // Avisa al sincronizador de WooCommerce cuando algo pudo cambiar el stock
@@ -108,7 +110,7 @@ app.post('/api/auth/logout', (req, res) => {
 app.use('/api/hooks', integrar.publicRouter);
 
 // Vixan Tienda: registro e ingreso de compradores (lo usa la tienda desde el navegador; sin sesión de Vixan)
-app.use('/api/v1/tienda/publico', cuentas.publico, checkout.publico);
+app.use('/api/v1/tienda/publico', cuentas.publico, checkout.publico, fotos.publico);
 // Notificaciones de pago de Mercado Pago para la tienda
 app.use('/api/v1/tienda/mp', checkout.webhook);
 
@@ -147,6 +149,7 @@ app.post('/api/auth/switch-tenant', onlyRoles('superadmin'), wrap((req) => {
   return true;
 }));
 
+app.use('/api/catalogo', fotos.panel);
 app.use('/api/catalogo', catalogo.router);
 // Vixan Tienda: catálogo para la tienda (clave de alcance "tienda") y panel de conexión
 app.use('/api/v1/tienda', (req, res, next) => (store.db.prepare('SELECT activo FROM tenants WHERE id=?').get(req.tenantId)?.activo ? next() : res.status(403).json({ ok: false, error: 'La cuenta está suspendida' })), tienda.publicRouter);
