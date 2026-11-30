@@ -102,3 +102,26 @@ async function boot() {
   route();
 }
 boot();
+
+// ───────────── App instalable (Android / escritorio) ─────────────
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+(() => {
+  const btn = document.getElementById('instalar-app');
+  let aviso = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); aviso = e; btn.hidden = false; });
+  btn.onclick = async () => {
+    if (!aviso) return;
+    aviso.prompt();
+    const { outcome } = await aviso.userChoice;
+    aviso = null; btn.hidden = true;
+    if (outcome === 'accepted') VG.toast('Listo: Vixan quedó instalada como app');
+  };
+  window.addEventListener('appinstalled', () => { btn.hidden = true; });
+  // Aviso de conexión
+  const barra = document.getElementById('sin-red');
+  const red = () => { barra.hidden = navigator.onLine; };
+  window.addEventListener('online', () => { red(); VG.toast('Conexión recuperada'); });
+  window.addEventListener('offline', red);
+  red();
+  if (matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('modo-app');
+})();

@@ -2,7 +2,9 @@
 const VG = {};
 
 VG.api = async (method, path, body) => {
-  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: body ? JSON.stringify(body) : undefined });
+  let r;
+  try { r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error(navigator.onLine === false ? 'Sin conexión a internet: revisá la red y volvé a intentar' : 'No se pudo conectar con Vixan. Volvé a intentar en unos segundos'); }
   let j = {};
   try { j = await r.json(); } catch {}
   if (r.status === 401 && !path.includes('/auth/')) { VG.showLogin(); throw new Error('Sesión vencida'); }

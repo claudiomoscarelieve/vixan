@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.16.0 — 30/11/2026
+**Vixan se instala como app** en Android (y en la computadora con Chrome o Edge), sin Google Play:
+- Ícono de Vixan, pantalla completa sin barra del navegador, color de la marca y accesos directos a Pedidos, Catálogo, Inventario y Ecommerce al mantener apretado el ícono.
+- Botón **📲 Instalar app** en el menú cuando el navegador lo permite.
+- Las pantallas se piden siempre al servidor primero (después de actualizar ya no hace falta Ctrl + F5); sin conexión, la app abre con la última copia y avisa **Sin conexión**. Los datos nunca se guardan en el teléfono.
+- Mensaje claro cuando una acción falla por falta de conexión.
+- Ajustes para celular: pestañas que se deslizan de costado, indicadores en dos columnas (Facturación) y respeto del borde superior del teléfono.
+
 ## 1.15.0 + Vixan Tienda 0.7.0 — 30/11/2026
 **Diseño de la tienda editable desde Vixan** (Ecommerce → Diseño):
 - **Portada** con dos formatos: carrusel de 1 a 3 imágenes que pasan solas (cada 4 a 12 segundos; se frena con el mouse encima, se desliza con el dedo, respeta "reducir movimiento") o dos banners al mismo tiempo. Cada imagen con título, texto y enlace opcionales.

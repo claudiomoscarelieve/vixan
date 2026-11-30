@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vixan — Plataforma integral para e-commerce</title>
 <meta name="description" content="Gestión integral para tu e-commerce: pedidos, stock, facturación con ARCA y contabilidad en un solo lugar.">
 <meta property="og:type" content="website">
@@ -18,6 +18,11 @@
 <link rel="icon" type="image/png" sizes="64x64" href="/brand/favicon-64.png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="theme-color" content="#0F253C">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vixan">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -41,7 +46,7 @@
     </div>
     <input class="side-search" id="side-search" placeholder="Buscar sección…">
     <nav id="nav"></nav>
-    <div class="side-foot"><button class="btn ghost small block" id="cambiar-clave">Cambiar contraseña</button><button class="btn ghost small block" id="logout">Cerrar sesión</button></div>
+    <div class="side-foot"><button class="btn small block instalar-app" id="instalar-app" hidden>📲 Instalar app</button><button class="btn ghost small block" id="cambiar-clave">Cambiar contraseña</button><button class="btn ghost small block" id="logout">Cerrar sesión</button></div>
   </aside>
   <main class="main">
     <header class="top">
@@ -56,6 +61,7 @@
   </main>
 </div>
 <div id="toasts" class="toasts"></div>
+<div id="sin-red" class="sin-red" hidden>Sin conexión</div>
 <script src="/core.js"></script>
 <script src="/catalogo.js"></script>
 <script src="/facturacion.js"></script>

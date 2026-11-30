@@ -41,6 +41,8 @@ cd /root/vixan && git pull && bash deploy/actualizar.sh
 
 Hace una copia de la base, reemplaza solo el código y reinicia. Al final dice **"Vixan 1.x.x actualizado y funcionando"**. Tus datos no se tocan.
 
+Desde la 1.16.0, quien tenga Vixan instalada como app (celular o computadora) ve la versión nueva la próxima vez que la abre: ya no hace falta Ctrl + F5. La app instalable vive en `public/manifest.webmanifest`, `public/sw.js` (guarda solo las pantallas, nunca los datos de `/api`), `public/offline.html` y los íconos de `public/pwa/`.
+
 Si una versión nueva sale mal, volvé a la anterior con `bash /root/vixan/deploy/volver.sh 1.4.0` (cambiando el número; sin número te muestra las que hay). Para volver a la última: `bash /root/vixan/deploy/volver.sh ultima`.
 
 ### Conectar el servidor con GitHub (una sola vez)

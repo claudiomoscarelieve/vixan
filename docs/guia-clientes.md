@@ -23,6 +23,20 @@ Para cambiar tu contraseña, tocá **Cambiar contraseña** abajo a la izquierda.
 
 Todos los campos de contraseña tienen un **ojo** a la derecha para ver lo que escribiste. En las claves ya guardadas (correo, FTP, Mercado Pago, WooCommerce), el ojo muestra la clave guardada: solo los administradores de la cuenta pueden verla, y queda registrado.
 
+### Vixan como app en el celular (Android)
+
+Vixan se instala en el celular como una app más, sin pasar por Google Play:
+
+1. En el celular, abrí el link de Vixan en **Chrome** e ingresá.
+2. Tocá **📲 Instalar app** (abajo, en el menú ☰). Si no aparece, usá el menú de Chrome (⋮) → **Instalar app** o **Agregar a la pantalla principal**.
+3. Confirmá. Queda el ícono de Vixan en la pantalla de inicio y en el cajón de apps.
+
+La app abre a pantalla completa, sin la barra del navegador. Si mantenés apretado el ícono, aparecen accesos directos a Pedidos, Catálogo, Inventario y Ecommerce. Se actualiza sola: cada vez que hay una versión nueva, la ves al abrirla, sin desinstalar nada.
+
+Necesita internet: los pedidos, el stock y los precios siempre se leen en vivo. Sin conexión, la app abre igual y avisa **Sin conexión** en vez de mostrar datos viejos. En la computadora también se puede instalar desde Chrome o Edge (ícono de instalar en la barra de direcciones).
+
+En el celular las tablas se deslizan de costado para ver todas las columnas.
+
 ## Usuarios de tu cuenta
 
 Si sos admin, manejás los usuarios desde **Configuración → Usuarios**.

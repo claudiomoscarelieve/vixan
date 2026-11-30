@@ -245,3 +245,18 @@ table.diario tr.as td{background:#f8fafc;border-top:2px solid var(--border)}
 .dz-barra{position:sticky;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;padding:12px 0;background:linear-gradient(to top,var(--bg) 70%,transparent)}
 .dz-barra [data-estado]{margin-right:auto;color:var(--warn);font-weight:600}
 @media (max-width:760px){.dz-banner,.dz-dos,.dz-prev.doble{grid-template-columns:1fr}.dz-modo{min-width:0;flex:1}}
+
+/* App instalable */
+.instalar-app{background:var(--teal);color:#fff;border-color:var(--teal);margin-bottom:6px}
+.instalar-app:hover{filter:brightness(1.05)}
+.sin-red{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:200;background:#7c2d12;color:#fff;padding:8px 16px;border-radius:999px;font-weight:600;font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.sin-red[hidden]{display:none}
+.modo-app body{overscroll-behavior-y:none}
+@media (max-width:700px){
+  .g6{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .v,.kpi-value{font-size:22px;overflow-wrap:anywhere}
+  .top{padding-top:env(safe-area-inset-top)}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs>*{flex:0 0 auto}
+}

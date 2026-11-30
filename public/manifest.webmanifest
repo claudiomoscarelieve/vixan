@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "Vixan — Gestión para tu e-commerce",
+  "short_name": "Vixan",
+  "description": "Pedidos, stock, catálogo, facturación con ARCA y tu tienda online en un solo lugar.",
+  "lang": "es-AR",
+  "dir": "ltr",
+  "start_url": "/?app=1#dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0F253C",
+  "theme_color": "#0F253C",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/pwa/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/pwa/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pedidos", "short_name": "Pedidos", "url": "/?app=1#pedidos", "icons": [{ "src": "/pwa/atajo-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Catálogo y precios", "short_name": "Catálogo", "url": "/?app=1#catalogo", "icons": [{ "src": "/pwa/atajo-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Inventario y lotes", "short_name": "Inventario", "url": "/?app=1#inventario", "icons": [{ "src": "/pwa/atajo-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Ecommerce", "short_name": "Ecommerce", "url": "/?app=1#mi-tienda", "icons": [{ "src": "/pwa/atajo-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}
