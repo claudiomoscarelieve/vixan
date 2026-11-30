@@ -526,5 +526,21 @@
     });
   }
 
+
+  // ---------- Ojo en los campos de contraseña ----------
+  const OJO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OJO_NO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  $$('input[type=password]').forEach((inp) => {
+    const caja = document.createElement('span'); caja.className = 'ojo-caja';
+    inp.parentNode.insertBefore(caja, inp); caja.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ojo-btn'; b.innerHTML = OJO; b.setAttribute('aria-label', 'Mostrar contraseña');
+    caja.appendChild(b);
+    b.addEventListener('click', () => {
+      const ver = inp.type === 'password'; inp.type = ver ? 'text' : 'password';
+      b.innerHTML = ver ? OJO_NO : OJO; b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      inp.focus(); // así Enter sigue enviando el formulario
+    });
+  });
+
   pintar();
 })();

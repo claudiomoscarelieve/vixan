@@ -21,6 +21,8 @@ La sesión queda abierta 14 días en esa computadora. Para salir, tocá **Cerrar
 
 Para cambiar tu contraseña, tocá **Cambiar contraseña** abajo a la izquierda. Pide la actual y una nueva de al menos 10 caracteres, y cierra tus sesiones abiertas en otros equipos.
 
+Todos los campos de contraseña tienen un **ojo** a la derecha para ver lo que escribiste. En las claves ya guardadas (correo, FTP, Mercado Pago, WooCommerce), el ojo muestra la clave guardada: solo los administradores de la cuenta pueden verla, y queda registrado.
+
 ## Usuarios de tu cuenta
 
 Si sos admin, manejás los usuarios desde **Configuración → Usuarios**.
@@ -111,12 +113,12 @@ Sirve también para actualizar precios en masa: exportá el catálogo, cambiá l
 
 ## Tu tienda online
 
-Si tenés tienda online de Vixan, muestra los productos que marcás para publicar, con el precio de la lista que elijas y el stock disponible.
+Si tenés tienda online de Vixan, se maneja desde el menú **Ecommerce** (antes se llamaba Vixan Market). Muestra los productos que marcás para publicar, con el precio de la lista que elijas y el stock disponible.
 
 - **Qué productos se ven**: en **Catálogo**, editá el producto y marcá **Publicar en la tienda**. Los productos sin precio en la lista de la tienda no se muestran.
 - **Datos para la tienda** (en la misma ficha): subcategoría, venta por bulto (por ejemplo de a 6 unidades), precio anterior para mostrarlo como oferta, novedad y descripción.
 - **Fotos**: en **Catálogo**, botón **📷 Fotos** de cada producto (o desde Detalles). Elegí una o varias fotos de tu computadora o celular: se achican solas antes de subirse, así la tienda carga rápido. La primera es la principal; con las flechas cambiás el orden y con ✕ borrás. Hasta 12 por producto. También podés seguir cargando direcciones https en el campo **Fotos** de la ficha: se muestran después de las subidas.
-- **Lista de precios**: en **Vixan Market → Mi tienda**. Ahí también ves cuántos productos están publicados y **Ver qué publica** muestra la lista exacta.
+- **Lista de precios**: en **Ecommerce → Mi tienda**. Ahí también ves cuántos productos están publicados y **Ver qué publica** muestra la lista exacta.
 - **Ocultar productos** sin desmarcarlos: cargá sus SKU en **SKUs que no se muestran en la tienda**.
 - **Cuándo se ven los cambios**: si tu tienda tiene la **publicación automática** activada (Mi tienda → Publicación automática), los cambios de productos, precios y stock aparecen en la tienda en pocos minutos. El estado muestra la última publicación y si hay cambios pendientes; con **Publicar ahora** no esperás.
 
@@ -124,7 +126,7 @@ Si tenés tienda online de Vixan, muestra los productos que marcás para publica
 
 Los comercios se registran en la tienda (**Ingresar → Crear cuenta**) con su razón social, CUIT, contacto y dirección. La cuenta queda **pendiente** hasta que la apruebes.
 
-- En **Vixan Market → Compradores** ves las cuentas, las pendientes primero. Elegí la **lista de precios** de cada comprador y tocá **Aprobar**: le llega un email y, cuando ingresa, la tienda le muestra los precios de esa lista en todas las páginas y en su pedido. Los productos sin precio en su lista le aparecen como "Consultar precio".
+- En **Ecommerce → Compradores** ves las cuentas, las pendientes primero. Elegí la **lista de precios** de cada comprador y tocá **Aprobar**: le llega un email y, cuando ingresa, la tienda le muestra los precios de esa lista en todas las páginas y en su pedido. Los productos sin precio en su lista le aparecen como "Consultar precio".
 - Los visitantes sin cuenta ven el precio de la lista de la tienda (Mi tienda → Lista de precios).
 - Cada cuenta queda vinculada a un cliente de **Clientes** (se busca por CUIT o email; si no existe, se crea con la etiqueta Tienda).
 - **Rechazar** o **Bloquear** cierra el acceso. **🔑** genera una contraseña nueva: se muestra una vez y, si configuraste el correo, se le envía al comprador.
@@ -134,7 +136,7 @@ Los comercios se registran en la tienda (**Ingresar → Crear cuenta**) con su r
 
 Los clientes con cuenta aprobada confirman el pedido en la tienda (**Mi pedido → Finalizar compra**): eligen retiro o envío, la forma de pago y pueden dejar una nota. Los precios y el stock se calculan en Vixan en ese momento, con la lista del cliente.
 
-- El pedido entra a **Vixan Market → Pedidos** con número **VT-…**, en estado **pendiente**, y **reserva el stock**. Te llega un email con el detalle y al cliente otro con la confirmación (y los datos para transferir, si eligió transferencia).
+- El pedido entra a **Ecommerce → Pedidos** con número **VT-…**, en estado **pendiente**, y **reserva el stock**. Te llega un email con el detalle y al cliente otro con la confirmación (y los datos para transferir, si eligió transferencia).
 - **Mercado Pago**: el cliente paga en Mercado Pago y vuelve a la tienda. Cuando el pago se aprueba, el pedido se marca **Pagado** y pasa a **Para armar** solo. Si no paga en el plazo que configures (48 h por defecto), el pedido se cancela y el stock se libera. Desde el detalle del pedido puede volver a intentar el pago.
 - **Transferencia** y **a coordinar**: marcás el pago a mano en el pedido cuando lo recibís.
 - El cliente ve sus pedidos, el estado y el pago en **Mi cuenta → Mis pedidos**.
@@ -293,7 +295,7 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | General | Transporte | Despachos Flex y otros, comprobantes de entrega, cotizador de envíos y seguimiento |
 | General | Presupuestos | Presupuestos a clientes; el botón "→ Pedido" lo convierte en pedido |
 | Ventas | Venta entre sellers | Productos que ofrecés para que otros vendedores revendan, y liquidaciones |
-| Ventas | Vixan Market | Tu tienda online propia, sus pedidos y promociones |
+| Ventas | Ecommerce | Tu tienda online propia, sus pedidos y promociones |
 | Ventas | WhatsApp | Conversaciones y envíos masivos |
 | Ventas | Mails masivos | Campañas y audiencias |
 | Productos y stock | Catálogo y precios | Productos, costos (en pesos o dólares), precios por lista, combos, fraccionados y cajas |

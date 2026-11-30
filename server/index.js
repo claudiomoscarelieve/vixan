@@ -153,6 +153,19 @@ app.use('/api/catalogo', fotos.panel);
 app.use('/api/catalogo', catalogo.router);
 // Vixan Tienda: catálogo para la tienda (clave de alcance "tienda") y panel de conexión
 app.use('/api/v1/tienda', (req, res, next) => (store.db.prepare('SELECT activo FROM tenants WHERE id=?').get(req.tenantId)?.activo ? next() : res.status(403).json({ ok: false, error: 'La cuenta está suspendida' })), tienda.publicRouter);
+// Claves guardadas, para el ojo de los campos de contraseña (solo administradores; queda registrado)
+const SECRETOS = {
+  correo: (c) => c.correo?.clave, ftp: (c) => c.tienda_ftp?.clave, mercadopago: (c) => c.mercadopago?.access_token,
+  woo: (c) => c.woo?.consumer_secret, woo_webhook: (c) => c.woo?.webhook_secret,
+};
+app.get('/api/secretos/:tipo', (req, res) => {
+  if (!['superadmin', 'admin'].includes(req.user?.rol)) return res.status(403).json({ ok: false, error: 'Solo un administrador puede ver las claves guardadas' });
+  const leer = SECRETOS[req.params.tipo];
+  if (!leer) return res.status(404).json({ ok: false, error: 'Clave desconocida' });
+  const valor = leer(store.getSettings(req.tenantId)) || '';
+  if (valor) store.logEvent(req.tenantId, req.user.id, 'secreto_visto', `Se mostró una clave guardada (${req.params.tipo})`);
+  res.set('Cache-Control', 'no-store').json({ ok: true, data: { valor } });
+});
 app.use('/api/tienda/cuentas', cuentas.panel);
 app.use('/api/tienda/cobros', checkout.panel);
 app.use('/api/tienda/publicacion', publicador.panel);
@@ -320,7 +333,7 @@ app.get('/api/clientes/deuda', wrap((req) => {
   const canales = cfg.canales || {};
   const cuenta = (plat) => {
     if (/mercado ?libre/i.test(plat || '')) return false;
-    const k = /venta directa|manual|presupuesto/i.test(plat || '') ? 'directa' : /shopify/i.test(plat) ? 'shopify' : /tienda ?nube/i.test(plat) ? 'tiendanube' : /woo/i.test(plat) ? 'woocommerce' : /red ?101/i.test(plat) ? 'red101' : /vixan market/i.test(plat) ? 'market' : 'otros';
+    const k = /venta directa|manual|presupuesto/i.test(plat || '') ? 'directa' : /shopify/i.test(plat) ? 'shopify' : /tienda ?nube/i.test(plat) ? 'tiendanube' : /woo/i.test(plat) ? 'woocommerce' : /red ?101/i.test(plat) ? 'red101' : /vixan market|ecommerce/i.test(plat) ? 'market' : 'otros';
     return canales[k] !== false;
   };
   const excluir = Number(req.query.excluir) || 0;

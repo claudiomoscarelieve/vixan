@@ -2,9 +2,9 @@
 (() => {
 const { money, esc, badge, date, datetime } = VG;
 const tb = (v) => badge(v || '—', VG.toneFor(v));
-const PLATS = ['Mercado Libre', 'WooCommerce', 'Tienda Nube', 'Shopify', 'VTEX', 'Venta directa', 'Vixan Market'];
+const PLATS = ['Mercado Libre', 'WooCommerce', 'Tienda Nube', 'Shopify', 'VTEX', 'Venta directa', 'Ecommerce'];
 const ENVIOS = ['Flex', 'Colecta', 'Full', 'Vixan 24 h', 'OCA', 'Andreani', 'Retiro en depósito', 'Mercado Envíos'];
-const platIcon = (p) => ({ 'Mercado Libre': '🟡', WooCommerce: '🟣', 'Tienda Nube': '🔵', Shopify: '🟢', 'Venta directa': '⚪', 'Vixan Market': '🟩' }[p] || '•');
+const platIcon = (p) => ({ 'Mercado Libre': '🟡', WooCommerce: '🟣', 'Tienda Nube': '🔵', Shopify: '🟢', 'Venta directa': '⚪', Ecommerce: '🟩', 'Vixan Market': '🟩' }[p] || '•');
 const sumBy = (rows, k) => rows.reduce((a, r) => a + (Number(typeof k === 'function' ? k(r) : r[k]) || 0), 0);
 const byDateDesc = (k = 'fecha') => (a, b) => String(b[k] || '').localeCompare(String(a[k] || ''));
 const foot = (label, fn) => (rows, cols, sel) => `<tr>${sel ? '<td></td>' : ''}${cols.map((c, i) => `<td class="${c.num ? 'num' : ''}">${i === 0 ? label : fn(c, rows) ?? ''}</td>`).join('')}<td></td></tr>`;
@@ -343,7 +343,7 @@ async function renderWoo(box, webhookUrl) {
     <div class="form">
       <label class="full">URL de la tienda<input data-wurl value="${esc(w.url)}" placeholder="https://mitienda.com.ar"></label>
       <label>Consumer key<input data-wck placeholder="${w.tieneClaves ? 'guardada — dejá vacío para no cambiarla' : 'ck_…'}"></label>
-      <label>Consumer secret<input data-wcs type="password" placeholder="${w.tieneClaves ? 'guardada' : 'cs_…'}"></label>
+      <label>Consumer secret<input data-wcs type="password" data-secreto="woo" placeholder="${w.tieneClaves ? 'guardada' : 'cs_…'}"></label>
       <label class="check full"><input type="checkbox" data-wauto ${w.auto ? 'checked' : ''}> Traer pedidos nuevos solos, cada ${w.minutos} minutos</label>
       <label class="check full"><input type="checkbox" data-wstock ${w.enviar_stock ? 'checked' : ''}> Enviar el stock de Vixan a la tienda cuando cambie (claves con permiso Lectura/Escritura)</label>
     </div>
@@ -356,7 +356,7 @@ async function renderWoo(box, webhookUrl) {
     </table>
     <details><summary class="small" style="cursor:pointer">Pedidos en tiempo real (webhook, requiere Vixan en un servidor público)</summary>
       <div class="small" style="margin-top:6px">En WooCommerce → Ajustes → Avanzado → Webhooks, creá uno con tema <b>Pedido creado</b> y esta URL:</div><code class="k">${esc(webhookUrl)}</code>
-      <label class="small" style="display:block;margin-top:8px">Secreto del webhook<input data-wsec type="password" placeholder="${w.tieneSecretoWebhook ? 'guardado' : 'opcional'}" style="width:100%;padding:7px;border:1px solid var(--border);border-radius:8px"></label>
+      <label class="small" style="display:block;margin-top:8px">Secreto del webhook<input data-wsec type="password" data-secreto="woo_webhook" placeholder="${w.tieneSecretoWebhook ? 'guardado' : 'opcional'}" style="width:100%;padding:7px;border:1px solid var(--border);border-radius:8px"></label>
     </details>`;
   const q = (s) => box.querySelector(s);
   const run = async (btn, label, fn) => { const b = q(btn); const t = b.textContent; b.disabled = true; b.textContent = label; try { await fn(); } catch (e) { VG.toast(e.message, true); } b.disabled = false; b.textContent = t; renderWoo(box, webhookUrl); };
@@ -508,7 +508,7 @@ function achicarImagen(file, maxW, maxH) {
 async function renderPercepcionDeuda(el) {
   settingsCache.v = null; const s = await getSettings();
   const d = s.deuda || {}; const can = d.canales || {}; const p = s.percepcion_iva || {}; const ncAuto = !!s.facturacion?.nc_automatica;
-  const CANALES = [['directa', 'Venta directa / carga manual'], ['woocommerce', 'WooCommerce'], ['tiendanube', 'Tienda Nube'], ['shopify', 'Shopify'], ['market', 'Vixan Market'], ['red101', 'Red101'], ['otros', 'Otros']];
+  const CANALES = [['directa', 'Venta directa / carga manual'], ['woocommerce', 'WooCommerce'], ['tiendanube', 'Tienda Nube'], ['shopify', 'Shopify'], ['market', 'Ecommerce (tu tienda online)'], ['red101', 'Red101'], ['otros', 'Otros']];
   const chk = (attr, on, label, ayuda = '') => `<label class="check" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span><b>${label}</b>${ayuda ? `<div class="small muted">${ayuda}</div>` : ''}</span></label>`;
   el.innerHTML = `<div class="card" style="margin-bottom:12px"><h3>🔔 Aviso de deuda</h3>
       ${chk('data-d-avisar', d.avisar, 'Avisar cuando un cliente tiene deuda', 'Al cargar un pedido aparece un cartel si el cliente tiene pedidos impagos. Sólo avisa, no impide tomar el pedido.')}
@@ -561,7 +561,7 @@ async function renderApi(el) {
   VG.crud(el.querySelector('[data-e]'), { load: () => VG.get('/api/eventos'), canCreate: false, canEdit: false, canDelete: false, columns: [{ k: 'created_at', label: 'Fecha', fmt: datetime }, { k: 'tipo', label: 'Evento' }, { k: 'detalle', label: 'Detalle' }] });
 }
 
-// ═════════════ Tienda online (Vixan Market / Vixan Tienda) ═════════════
+// ═════════════ Tienda online (Ecommerce / Vixan Tienda) ═════════════
 async function tiendaConfig(el) {
   const [s, est] = await Promise.all([getSettings(), VG.get('/api/tienda/estado')]);
   const cfgT = s.tienda || {};
@@ -618,7 +618,7 @@ async function publicacionConfig(el) {
     { k: 'diseno', label: 'Diseño de la tienda', type: 'select', options: [['', 'Elegí'], ...d.disenos.map((x) => [x, x])] },
     { k: 'host', label: 'Servidor FTP', placeholder: 'a0131370.ferozo.com' },
     { k: 'usuario', label: 'Usuario FTP' },
-    { k: 'clave', label: 'Contraseña FTP', type: 'password' },
+    { k: 'clave', label: 'Contraseña FTP', type: 'password', secreto: 'ftp' },
     { k: 'carpeta', label: 'Carpeta en el hosting', placeholder: '/public_html' },
     { k: 'puerto', label: 'Puerto', type: 'number', placeholder: '21' },
     { k: 'seguro', label: 'Conexión segura (FTP con SSL/TLS)', type: 'checkbox' },
@@ -669,7 +669,7 @@ async function cobrosConfig(el) {
   };
   const fPagos = [
     { k: 'pago_mp', label: 'Mercado Pago', type: 'checkbox', full: true },
-    { k: 'mp_token', label: 'Access Token de producción de Mercado Pago', type: 'password', full: true, placeholder: 'APP_USR-…' },
+    { k: 'mp_token', label: 'Access Token de producción de Mercado Pago', type: 'password', full: true, placeholder: 'APP_USR-…', secreto: 'mercadopago' },
     { k: 'mp_cancelar_horas', label: 'Cancelar pedidos de Mercado Pago sin pagar después de (horas, 0 = nunca)', type: 'number' },
     { k: 'pago_transf', label: 'Transferencia bancaria', type: 'checkbox', full: true },
     { k: 'datos_transferencia', label: 'Datos para transferir (se muestran al confirmar el pedido)', type: 'textarea', full: true, placeholder: 'Banco · Titular · CUIT · CBU · Alias' },
@@ -689,7 +689,7 @@ async function cobrosConfig(el) {
     { k: 'iva_pct', label: 'IVA que se suma si los precios no lo incluyen (%)', type: 'number', step: '0.1' },
   ];
   el.innerHTML = `<h3>💳 Cobros y envíos de la tienda</h3>
-    <p class="muted small">Los clientes con cuenta confirman el pedido en la tienda; el pedido entra a Vixan Market → Pedidos como <b>pendiente</b> y reserva el stock. Con Mercado Pago se marca <b>Pagado</b> solo y pasa a <b>Para armar</b>; con transferencia o a coordinar marcás el pago a mano en el pedido.</p>
+    <p class="muted small">Los clientes con cuenta confirman el pedido en la tienda; el pedido entra a Ecommerce → Pedidos como <b>pendiente</b> y reserva el stock. Con Mercado Pago se marca <b>Pagado</b> solo y pasa a <b>Para armar</b>; con transferencia o a coordinar marcás el pago a mano en el pedido.</p>
     <div class="grid g3"><div data-p><h4>Formas de pago</h4></div><div data-e><h4>Envío</h4></div><div data-c><h4>Condiciones de compra</h4><p class="small muted">Mandan sobre las de la configuración de la tienda: se publican con el catálogo.</p></div></div>
     <div class="small muted" style="margin-top:8px">${d.mp_cuenta ? `Mercado Pago conectado: <b>${esc(d.mp_cuenta)}</b>. ` : ''}Dirección de notificaciones de Mercado Pago (se configura sola en cada pago): <code class="k">${esc(d.notificaciones)}</code></div>`;
   const fp = VG.form(fPagos, valores); const fe = VG.form(fEnvios, valores); const fc = VG.form(fCond, valores);
@@ -711,7 +711,7 @@ async function correoConfig(el) {
     { k: 'seguridad', label: 'Seguridad', type: 'select', options: [['ssl', 'SSL (puerto 465)'], ['starttls', 'STARTTLS (puerto 587)']] },
     { k: 'puerto', label: 'Puerto', type: 'number', placeholder: '465' },
     { k: 'usuario', label: 'Usuario (casilla completa)', placeholder: 'ventas@tutiendaconia.com.ar' },
-    { k: 'clave', label: 'Contraseña de la casilla', type: 'password' },
+    { k: 'clave', label: 'Contraseña de la casilla', type: 'password', secreto: 'correo' },
     { k: 'remitente', label: 'Enviar desde (email)', placeholder: 'igual al usuario' },
     { k: 'nombre', label: 'Nombre del remitente', placeholder: 'Tu Tienda con IA' },
     { k: 'avisos', label: 'Avisos de cuentas nuevas a', placeholder: 'tu email' },
@@ -826,8 +826,8 @@ VG.MODULES = [
     { label: 'Ofrezco mis productos', crud: { entity: 'reventa_ofertas', columns: [{ k: 'sku', label: 'SKU' }, { k: 'producto', label: 'Producto' }, { k: 'precio_mayorista', label: 'Precio mayorista', fmt: money, num: true }, { k: 'stock', label: 'Stock ofrecido', num: true }, { k: 'vendido_mes', label: 'Vendido este mes', num: true }, { k: 'ofrecido', label: 'Estado', fmt: (v) => (v ? badge('Ofrecido', 'ok') : badge('Pausado')) }], form: [{ k: 'sku', label: 'SKU', type: 'select', options: prodOptions }, { k: 'producto', label: 'Producto' }, { k: 'precio_mayorista', label: 'Precio mayorista', type: 'number' }, { k: 'stock', label: 'Stock ofrecido', type: 'number' }, { k: 'ofrecido', label: 'Ofrecer', type: 'checkbox', default: true }], newLabel: '+ Ofrecer producto' } },
     { label: 'Liquidaciones', crud: { entity: 'reventa_liquidaciones', columns: [{ k: 'periodo', label: 'Período' }, { k: 'seller', label: 'Seller' }, { k: 'unidades', label: 'Unidades', num: true }, { k: 'monto', label: 'Monto', fmt: money, num: true }, { k: 'estado', label: 'Estado', fmt: tb }], form: [{ k: 'periodo', label: 'Período', type: 'month' }, { k: 'seller', label: 'Seller' }, { k: 'unidades', label: 'Unidades', type: 'number' }, { k: 'monto', label: 'Monto', type: 'number' }, { k: 'estado', label: 'Estado', type: 'select', options: ['Pendiente', 'Pagada'] }] } },
   ] },
-  { id: 'mi-tienda', label: 'Vixan Market', icon: '🛍️', group: 'Ventas', title: 'Vixan Market', desc: 'Tu tienda online de venta directa.', tabs: [
-    { label: 'Pedidos', crud: { entity: 'pedidos', canCreate: false, load: async () => (await VG.get('/api/r/pedidos')).filter((p) => ['Vixan Market', 'Venta directa'].includes(p.plataforma)), sort: byDateDesc(), chips: { k: 'pago', options: [['Pendiente', 'Sin pagar'], ['Pagado', 'Pagados']] }, columns: pedidosCrud.columns, onRow: verPedido } },
+  { id: 'mi-tienda', label: 'Ecommerce', icon: '🛍️', group: 'Ventas', title: 'Ecommerce', desc: 'Tu tienda online de venta directa.', tabs: [
+    { label: 'Pedidos', crud: { entity: 'pedidos', canCreate: false, load: async () => (await VG.get('/api/r/pedidos')).filter((p) => ['Ecommerce', 'Vixan Market', 'Venta directa'].includes(p.plataforma)), sort: byDateDesc(), chips: { k: 'pago', options: [['Pendiente', 'Sin pagar'], ['Pagado', 'Pagados']] }, columns: pedidosCrud.columns, onRow: verPedido } },
     { label: 'Mi tienda', render: tiendaConfig },
     { label: 'Compradores', render: renderCompradores },
     { label: 'Promociones', crud: { entity: 'tienda_promos', columns: [{ k: 'sku', label: 'SKU' }, { k: 'tipo', label: 'Tipo' }, { k: 'valor', label: 'Valor', num: true }, { k: 'desde', label: 'Desde', fmt: date }, { k: 'hasta', label: 'Hasta', fmt: date }, { k: 'etiqueta', label: 'Etiqueta' }, { k: 'activa', label: 'Vigente', get: (r) => (r.activa && VG.today() >= r.desde && VG.today() <= r.hasta ? 'Vigente' : 'No vigente'), fmt: tb }], form: [{ k: 'sku', label: 'SKU', type: 'select', options: prodOptions }, { k: 'tipo', label: 'Tipo', type: 'select', options: ['Porcentaje', 'Monto fijo', '2x1'] }, { k: 'valor', label: 'Valor', type: 'number' }, { k: 'etiqueta', label: 'Etiqueta' }, { k: 'desde', label: 'Desde', type: 'date' }, { k: 'hasta', label: 'Hasta', type: 'date' }, { k: 'activa', label: 'Activa', type: 'checkbox', default: true }], newLabel: '+ Nueva promoción' } },

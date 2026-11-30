@@ -4,6 +4,10 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.13.0 + Vixan Tienda 0.6.3 — 30/11/2026
+- **Ojo en los campos de contraseña**: todos los campos de contraseña de Vixan y de la tienda tienen un botón para ver lo escrito. En las claves ya guardadas (correo, FTP de la tienda, Access Token de Mercado Pago, claves de WooCommerce) el ojo trae la clave guardada; solo para administradores y queda registrado en eventos. Los campos de contraseña nuevos lo reciben solos.
+- **Vixan Market pasa a llamarse Ecommerce**: menú, textos, emails y guías. Los pedidos de la tienda se guardan con plataforma "Ecommerce" y los anteriores se renombraron solos al actualizar.
+
 ## 1.12.0 + Vixan Tienda 0.6.2 — 30/11/2026
 **Fotos de productos y avisos de estado al comprador**:
 - **📷 Fotos** en Catálogo (en cada producto y en Detalles): subir varias a la vez desde la computadora o el celular, achicadas en el navegador (lado mayor 1600 px, JPG), ordenar, elegir la principal y borrar; hasta 12 por producto. Se guardan en la base de Vixan, así entran en las copias de seguridad.

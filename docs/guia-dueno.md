@@ -21,7 +21,7 @@ Hay tres tipos de usuario:
 | Qué cambió en cada versión | `CHANGELOG.md` en el repositorio. La versión instalada se ve en **Panel Vixan → Servidor** |
 | Estas guías | Carpeta `docs/` del repositorio |
 | Los datos (clientes, pedidos, conexiones) | Solo en el servidor, en `/opt/vixan/data`. Nunca se suben a GitHub |
-| Las tiendas de los clientes | Código y diseño en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); datos del FTP y estado de la publicación en Vixan, en **Vixan Market → Mi tienda → Publicación automática** |
+| Las tiendas de los clientes | Código y diseño en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); datos del FTP y estado de la publicación en Vixan, en **Ecommerce → Mi tienda → Publicación automática** |
 
 ## Actualizar Vixan en el servidor
 
@@ -132,7 +132,7 @@ Lo que sigue es para el **hosting compartido**, que es como está funcionando ho
 
 1. Panel Vixan → **+ Nuevo cliente** (si no existe) y después **Entrar** en esa cuenta.
 2. **Catálogo**: cargá los productos con **📥 Importar desde Excel/CSV** dejando tildado *Publicar en la tienda*, o editalos uno por uno y marcá **Publicar en la tienda**. En la ficha también van la subcategoría, la venta por bulto, el precio anterior (oferta), la descripción y las fotos (una dirección https por línea).
-3. **Vixan Market → Mi tienda**:
+3. **Ecommerce → Mi tienda**:
    - **Nombre de la tienda** (se usa en los emails), **Lista de precios** y **Dirección de la tienda** con la dirección exacta, por ejemplo `https://tutiendaconia.com.ar`. Vixan solo acepta ingresos de compradores desde esa dirección. Tocá **Guardar**.
    - **Generar clave de la tienda**: copiala y guardala, no se vuelve a mostrar. Es la clave con la que la tienda lee el catálogo.
    - Copiá también el **ID de la tienda** (tarjeta "Conexión con Vixan Tienda"). No es secreto: habilita el ingreso de compradores.
@@ -157,7 +157,7 @@ Las claves y el ID **no van en esa carpeta**: van en el archivo de claves del se
 
 Vixan publica la tienda solo: cada 3 minutos revisa si cambió algo que se ve en la tienda (productos, precios, stock, configuración de Mi tienda o el diseño del repositorio) y, si cambió, sube por FTP únicamente los archivos que cambiaron. Si no cambió nada, no hace nada.
 
-En la cuenta del cliente, **Vixan Market → Mi tienda → Publicación automática**:
+En la cuenta del cliente, **Ecommerce → Mi tienda → Publicación automática**:
 1. **Diseño de la tienda**: la carpeta de `tienda/clientes/` de este cliente (por ejemplo `tutiendaconia`).
 2. **Servidor FTP**, **Usuario**, **Contraseña** y **Carpeta en el hosting** (normalmente `/public_html`). Dejá tildada **Conexión segura** si el hosting acepta FTP con SSL/TLS. La contraseña queda guardada en Vixan y no se muestra en ningún otro lado.
 3. **Probar conexión**: dice cuántos archivos hay en la carpeta y si son de la tienda.
@@ -197,9 +197,9 @@ Solo si no usás la publicación automática (por ejemplo, para una prueba). **N
 
 Usá una ventana de incógnito (Ctrl + Shift + N) para no mezclar sesiones.
 
-1. **Cuenta**: en `https://<dominio>/cuenta/` creá una cuenta con otro email tuyo. Tienen que llegar dos emails (a vos el aviso, al comprador la confirmación). Aprobala en **Vixan Market → Compradores** eligiendo su lista: llega el email de cuenta aprobada.
+1. **Cuenta**: en `https://<dominio>/cuenta/` creá una cuenta con otro email tuyo. Tienen que llegar dos emails (a vos el aviso, al comprador la confirmación). Aprobala en **Ecommerce → Compradores** eligiendo su lista: llega el email de cuenta aprobada.
 2. **Precios**: ingresá con esa cuenta y revisá que los precios sean los de su lista.
-3. **Pedido con transferencia**: agregá productos, **Mi pedido → Finalizar compra**, elegí retiro y transferencia y confirmá. Tiene que aparecer el pedido **VT-…** con tus datos bancarios, en Vixan → **Vixan Market → Pedidos** como pendiente (con el stock reservado), y llegar los emails. Marcá el pago como Pagado en Vixan y revisá que en **Mi cuenta → Mis pedidos** figure pagado.
+3. **Pedido con transferencia**: agregá productos, **Mi pedido → Finalizar compra**, elegí retiro y transferencia y confirmá. Tiene que aparecer el pedido **VT-…** con tus datos bancarios, en Vixan → **Ecommerce → Pedidos** como pendiente (con el stock reservado), y llegar los emails. Marcá el pago como Pagado en Vixan y revisá que en **Mi cuenta → Mis pedidos** figure pagado.
 4. **Mercado Pago**: creá un producto de prueba de $100, publicalo, compralo con Mercado Pago pagando con **otra cuenta o tarjeta** (no se puede pagar a la propia cuenta vendedora). Al volver tiene que decir "¡Listo! Recibimos el pago de tu pedido" y en Vixan figurar **Pagado** y **Para armar**. Devolvé la plata desde Mercado Pago (**Actividad → el pago → Devolver dinero**) y cancelá el pedido en Vixan.
 
 ### Si algo falla en la tienda

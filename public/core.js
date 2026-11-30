@@ -83,7 +83,7 @@ VG.form = (fields, data = {}) => {
     else if (fd.type === 'checkbox') { f.appendChild(VG.h(`<label class="check ${fd.full ? 'full' : ''}"><input type="checkbox" name="${fd.k}" ${v ? 'checked' : ''}> ${VG.esc(fd.label)}</label>`)); continue; }
     else if (fd.type === 'items') { f.appendChild(VG.itemsEditor(fd, v || [])); continue; }
     else if (fd.type === 'tags') html = `<input name="${fd.k}" value="${VG.esc((v || []).join(', '))}" placeholder="separadas por coma">`;
-    else html = `<input name="${fd.k}" type="${fd.type || 'text'}" value="${VG.esc(fd.type === 'date' ? String(v).slice(0, 10) : v)}" placeholder="${VG.esc(fd.placeholder || '')}" ${fd.step ? `step="${fd.step}"` : ''}>`;
+    else html = `<input name="${fd.k}" type="${fd.type || 'text'}" value="${VG.esc(fd.type === 'date' ? String(v).slice(0, 10) : v)}" placeholder="${VG.esc(fd.placeholder || '')}" ${fd.step ? `step="${fd.step}"` : ''}${fd.secreto ? ` data-secreto="${VG.esc(fd.secreto)}"` : ''}>`;
     f.appendChild(VG.h(`<label class="${fd.full ? 'full' : ''}">${VG.esc(fd.label)}${fd.required ? ' *' : ''}${html}</label>`));
   }
   return f;
@@ -317,3 +317,37 @@ VG.bars = (rows, { label = 'nombre', value = 'facturacion', fmt = VG.moneyShort,
   return rows.length ? rows.map((r) => `<div class="bar-row"><span title="${VG.esc(r[label])}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${VG.esc(r[label])}</span><div class="bar-track"><div class="bar" style="width:${(r[value] / max) * 100}%"></div></div><b class="num">${fmt(r[value])}${extra ? ' ' + extra(r) : ''}</b></div>`).join('') : '<div class="muted">Sin datos en el período.</div>';
 };
 VG.cache = {};
+
+// ── Ojo en los campos de contraseña ──
+// Todo <input type="password"> recibe un botón para ver lo que tiene. Si el campo muestra una clave ya guardada
+// (asteriscos o "…") y tiene data-secreto, el ojo trae la clave real del servidor (solo administradores).
+(() => {
+  const OJO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OJO_NO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  const enmascarado = (v) => !v || /^[•*]+$/.test(v) || v.includes('…');
+  function ponerOjo(inp) {
+    if (inp.dataset.ojo) return;
+    inp.dataset.ojo = '1';
+    const caja = document.createElement('span'); caja.className = 'ojo-caja';
+    inp.parentNode.insertBefore(caja, inp); caja.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ojo-btn'; b.innerHTML = OJO; b.setAttribute('aria-label', 'Mostrar contraseña'); b.title = 'Mostrar';
+    caja.appendChild(b);
+    b.addEventListener('click', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (inp.type === 'password') {
+        if (inp.dataset.secreto && !inp.dataset.revelado && enmascarado(inp.value)) {
+          try { const r = await VG.get(`/api/secretos/${encodeURIComponent(inp.dataset.secreto)}`); if (r?.valor) { inp.value = r.valor; inp.dataset.revelado = '1'; } }
+          catch (err) { VG.toast(err.message, true); return; }
+        }
+        inp.type = 'text'; b.innerHTML = OJO_NO; b.setAttribute('aria-label', 'Ocultar contraseña'); b.title = 'Ocultar';
+      } else {
+        inp.type = 'password'; b.innerHTML = OJO; b.setAttribute('aria-label', 'Mostrar contraseña'); b.title = 'Mostrar';
+      }
+      inp.focus(); // así Enter sigue enviando el formulario
+    });
+  }
+  const revisar = (raiz) => { if (raiz.querySelectorAll) raiz.querySelectorAll('input[type=password]').forEach(ponerOjo); };
+  const iniciar = () => { revisar(document); new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(revisar))).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
+})();

@@ -1,11 +1,14 @@
 // Vixan — checkout de Vixan Tienda: pedidos de clientes con cuenta y cobro con Mercado Pago.
 // Los precios y totales se calculan SIEMPRE acá, con la lista del cliente: la tienda solo manda qué y cuánto.
-// El pedido entra a Vixan como "Vixan Market" en estado pendiente, así reserva stock como cualquier pedido.
+// El pedido entra a Vixan como "Ecommerce" en estado pendiente, así reserva stock como cualquier pedido.
 const express = require('express');
 const store = require('./db');
 const catalogo = require('./catalogo');
 const correo = require('./correo');
 const cuentas = require('./cuentas');
+
+// "Vixan Market" pasó a llamarse "Ecommerce" (1.13.0): los pedidos anteriores se renombran una sola vez
+store.db.prepare("UPDATE records SET data=json_set(data, '$.plataforma', 'Ecommerce') WHERE entity='pedidos' AND json_extract(data, '$.plataforma')='Vixan Market'").run();
 
 const MP_API = () => (process.env.MP_API || 'https://api.mercadopago.com').replace(/\/$/, '');
 const PUBLIC_URL = () => (process.env.PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -154,8 +157,8 @@ function mailNuevoPedido(t, p) {
     html: correo.plantilla({ titulo: `Pedido ${p.numero} recibido`, parrafos: [`Hola ${p.contacto || ''}, recibimos tu pedido por ${pesos(p.total)}.`, ...(p.items || []).map((i) => `${i.cantidad} × ${i.nombre}`), `Pago: ${p.metodo_pago} · Envío: ${p.tipo_envio}`, pago], boton: { texto: 'Ver mi pedido', url }, pie: c.nombre }) });
   const aviso = correo.config(t).avisos;
   if (aviso) correo.enviarSinEsperar(t, { para: aviso, responderA: p.email, asunto: `Pedido nuevo de la tienda: ${p.numero} · ${p.cliente}`,
-    texto: `${p.cliente} (CUIT ${p.doc}) hizo el pedido ${p.numero} por ${pesos(p.total)}.\nPago: ${p.metodo_pago} · Envío: ${p.tipo_envio}\n\n${resumenTexto(p)}${p.notas ? `\n\nNotas: ${p.notas}` : ''}\n\nLo ves en Vixan → Vixan Market → Pedidos.`,
-    html: correo.plantilla({ titulo: `Pedido nuevo ${p.numero}`, parrafos: [`${p.cliente} (CUIT ${p.doc}) · ${pesos(p.total)}`, `Pago: ${p.metodo_pago} · Envío: ${p.tipo_envio}`, ...(p.items || []).map((i) => `${i.cantidad} × ${i.nombre} (${i.sku})`), ...(p.notas ? [`Notas: ${p.notas}`] : []), 'Lo ves en Vixan → Vixan Market → Pedidos.'] }) });
+    texto: `${p.cliente} (CUIT ${p.doc}) hizo el pedido ${p.numero} por ${pesos(p.total)}.\nPago: ${p.metodo_pago} · Envío: ${p.tipo_envio}\n\n${resumenTexto(p)}${p.notas ? `\n\nNotas: ${p.notas}` : ''}\n\nLo ves en Vixan → Ecommerce → Pedidos.`,
+    html: correo.plantilla({ titulo: `Pedido nuevo ${p.numero}`, parrafos: [`${p.cliente} (CUIT ${p.doc}) · ${pesos(p.total)}`, `Pago: ${p.metodo_pago} · Envío: ${p.tipo_envio}`, ...(p.items || []).map((i) => `${i.cantidad} × ${i.nombre} (${i.sku})`), ...(p.notas ? [`Notas: ${p.notas}`] : []), 'Lo ves en Vixan → Ecommerce → Pedidos.'] }) });
 }
 function mailPagado(t, p) {
   const c = config(t);
@@ -221,7 +224,7 @@ publico.post('/:tid/pedido', responder(async (req) => {
   const factor = (1 - q.descuentoPct / 100) * (c.conIva ? 1 : 1 + c.ivaPct / 100);
   const items = q.lineas.map((l) => ({ sku: l.sku, nombre: l.nombre, cantidad: l.cantidad, precio: r2(l.precio * factor), precio_lista: l.precio, producto_id: l.id }));
   const pedido = store.create(t, 'pedidos', {
-    numero: siguienteNumero(t), origen: 'tienda', fecha: new Date().toISOString(), plataforma: 'Vixan Market', cuenta: c.nombre,
+    numero: siguienteNumero(t), origen: 'tienda', fecha: new Date().toISOString(), plataforma: 'Ecommerce', cuenta: c.nombre,
     cliente: cuenta.razon_social, cliente_id: cuenta.cliente_id || null, tienda_cuenta_id: cuenta.id, doc: cuenta.cuit, condicion_iva: datos.condicion_iva || '',
     contacto: cuenta.nombre, email: cuenta.email, telefono: cuenta.telefono, ...dir,
     tipo_envio: envio.nombre, items, subtotal: q.subtotal, descuento: q.descuento, iva: q.iva, total: q.total, costo_envio: 0, comision: 0, impuestos: 0,

@@ -146,8 +146,8 @@ function avisos(t) { const c = correo.config(t); return c.avisos || c.remitente 
 function mailRegistroVendedor(t, c) {
   const para = avisos(t); if (!para) return;
   correo.enviarSinEsperar(t, { para, responderA: c.email, asunto: `Nueva cuenta para aprobar: ${c.razon_social || c.nombre}`,
-    texto: `Se registró ${c.razon_social} (CUIT ${c.cuit}) en ${nombreTienda(t)}.\nContacto: ${c.nombre} · ${c.email} · ${c.telefono}\n\nAprobala en Vixan → Vixan Market → Compradores.`,
-    html: correo.plantilla({ titulo: 'Nueva cuenta para aprobar', parrafos: [`${c.razon_social} (CUIT ${c.cuit}) se registró en ${nombreTienda(t)}.`, `Contacto: ${c.nombre} · ${c.email} · ${c.telefono}`, 'Aprobala en Vixan → Vixan Market → Compradores, y elegí su lista de precios.'] }) });
+    texto: `Se registró ${c.razon_social} (CUIT ${c.cuit}) en ${nombreTienda(t)}.\nContacto: ${c.nombre} · ${c.email} · ${c.telefono}\n\nAprobala en Vixan → Ecommerce → Compradores.`,
+    html: correo.plantilla({ titulo: 'Nueva cuenta para aprobar', parrafos: [`${c.razon_social} (CUIT ${c.cuit}) se registró en ${nombreTienda(t)}.`, `Contacto: ${c.nombre} · ${c.email} · ${c.telefono}`, 'Aprobala en Vixan → Ecommerce → Compradores, y elegí su lista de precios.'] }) });
 }
 function mailRegistroComprador(t, c) {
   correo.enviarSinEsperar(t, { para: c.email, asunto: `Recibimos tu solicitud de cuenta en ${nombreTienda(t)}`,
@@ -275,7 +275,7 @@ publico.post('/:tid/restablecer', responder((req) => {
   return { estado: c.estado };
 }));
 
-// ───────────── Rutas del panel (Vixan Market → Compradores) ─────────────
+// ───────────── Rutas del panel (Ecommerce → Compradores) ─────────────
 const panel = express.Router();
 const wrap = (fn) => async (req, res) => { try { res.json({ ok: true, data: await fn(req) }); } catch (e) { res.status(e.status || 400).json({ ok: false, error: e.message }); } };
 const soloAdmin = (req, res, next) => (['superadmin', 'admin'].includes(req.user.rol) ? next() : res.status(403).json({ ok: false, error: 'Sin permiso' }));

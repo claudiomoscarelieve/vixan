@@ -9,7 +9,7 @@ const n0 = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-// Configuración de la tienda (la misma de Vixan Market → Mi tienda)
+// Configuración de la tienda (la misma de Ecommerce → Mi tienda)
 function configTienda(t) {
   const s = store.getSettings(t).tienda || {};
   return { ...s, lista: s.lista || 'general' };
