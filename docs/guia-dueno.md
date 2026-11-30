@@ -141,7 +141,7 @@ Cada vez que cambian precios o stock hay que volver a publicar (el comando sube 
 
 ## Guía para tus clientes
 
-El uso diario (usuarios de cada cuenta, despachos, etiquetas, stock, catálogo y precios, WooCommerce, ARCA y la lista de módulos) está en `docs/guia-clientes.md`. Esa guía no menciona el servidor ni el Panel Vixan, así que podés compartirla con ellos.
+El uso diario (usuarios de cada cuenta, despachos, etiquetas, stock, catálogo y precios, importación desde Excel, WooCommerce, la tienda con cuentas de compradores, checkout y Mercado Pago, correo para avisos, facturación con ARCA, percepción de IVA, aviso de deuda, contabilidad y la lista de módulos) está en `docs/guia-clientes.md`. Lo que cambia en cada versión está en `CHANGELOG.md`. Esa guía no menciona el servidor ni el Panel Vixan, así que podés compartirla con ellos.
 
 ## Probar Vixan en tu computadora (opcional)
 
