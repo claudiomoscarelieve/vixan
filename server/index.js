@@ -13,6 +13,7 @@ const arca = require('./arca');
 const tienda = require('./tienda');
 const cuentas = require('./cuentas');
 const checkout = require('./checkout');
+const publicador = require('./publicador');
 const { facturaHTML } = require('./factura-html');
 const STOCK_ENTITIES = new Set(['lotes', 'pedidos', 'productos']);
 // Avisa al sincronizador de WooCommerce cuando algo pudo cambiar el stock
@@ -151,6 +152,7 @@ app.use('/api/catalogo', catalogo.router);
 app.use('/api/v1/tienda', (req, res, next) => (store.db.prepare('SELECT activo FROM tenants WHERE id=?').get(req.tenantId)?.activo ? next() : res.status(403).json({ ok: false, error: 'La cuenta está suspendida' })), tienda.publicRouter);
 app.use('/api/tienda/cuentas', cuentas.panel);
 app.use('/api/tienda/cobros', checkout.panel);
+app.use('/api/tienda/publicacion', publicador.panel);
 app.use('/api/correo', cuentas.correoRouter);
 app.use('/api/tienda', tienda.router);
 
@@ -281,7 +283,7 @@ app.post('/api/proyecciones/crear-oc', wrap((req) => {
 
 // ───────────── Configuración, usuarios y API keys ─────────────
 // La configuración se devuelve SIN secretos (claves de APIs, certificados, tokens)
-const PRIVADAS = /^(arca_secret|arca_ta_|arca$|woo$|ml$|correo$|mercadopago$)/; // correo: la contraseña SMTP solo se maneja en /api/correo
+const PRIVADAS = /^(arca_secret|arca_ta_|arca$|woo$|ml$|correo$|mercadopago$|tienda_ftp$)/; // correo: la contraseña SMTP solo se maneja en /api/correo
 function settingsPublicas(t) {
   const s = store.getSettings(t);
   for (const k of Object.keys(s)) if (PRIVADAS.test(k)) delete s[k];

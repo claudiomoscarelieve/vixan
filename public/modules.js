@@ -598,6 +598,7 @@ async function tiendaConfig(el) {
     } catch (e) { VG.toast(e.message, true); }
   };
   el.querySelector('[data-revocar]')?.addEventListener('click', async () => { if (!VG.confirm('La tienda deja de recibir el catálogo. ¿Desconectar?')) return; await VG.del('/api/tienda/clave'); VG.toast('Tienda desconectada'); tiendaConfig(el); });
+  const cajaPub = VG.h('<div class="card" style="margin-top:14px"></div>'); el.appendChild(cajaPub); publicacionConfig(cajaPub);
   const cajaCobros = VG.h('<div class="card" style="margin-top:14px"></div>'); el.appendChild(cajaCobros); cobrosConfig(cajaCobros);
   const cajaCorreo = VG.h('<div class="card" style="margin-top:14px"></div>'); el.appendChild(cajaCorreo); correoConfig(cajaCorreo);
   el.querySelector('[data-ver]').onclick = async () => {
@@ -606,6 +607,53 @@ async function tiendaConfig(el) {
       ? `<table class="t"><thead><tr><th>SKU</th><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Fotos</th></tr></thead><tbody>${d.productos.map((p) => `<tr><td><code class="k">${esc(p.sku)}</code></td><td>${esc(p.nombre)}</td><td>${esc([p.categoria, p.subcategoria].filter(Boolean).join(' › ') || '—')}</td><td class="num">${money(p.precio)}</td><td class="num">${VG.n(p.stock)}</td><td class="num">${p.imagenes.length}</td></tr>`).join('')}</tbody></table>`
       : '<p>Todavía no hay productos para la tienda. En Catálogo, editá cada producto y marcá <b>Publicar en la tienda</b>; tiene que tener precio en la lista elegida.</p>' });
   };
+}
+
+// ═════════════ Publicación automática de la tienda (FTP) ═════════════
+async function publicacionConfig(el) {
+  const d = await VG.get('/api/tienda/publicacion');
+  const f0 = d.ftp || {}; const e = d.estado || {};
+  const fields = [
+    { k: 'activo', label: 'Publicar automáticamente cuando cambia algo', type: 'checkbox', full: true },
+    { k: 'diseno', label: 'Diseño de la tienda', type: 'select', options: [['', 'Elegí'], ...d.disenos.map((x) => [x, x])] },
+    { k: 'host', label: 'Servidor FTP', placeholder: 'a0131370.ferozo.com' },
+    { k: 'usuario', label: 'Usuario FTP' },
+    { k: 'clave', label: 'Contraseña FTP', type: 'password' },
+    { k: 'carpeta', label: 'Carpeta en el hosting', placeholder: '/public_html' },
+    { k: 'puerto', label: 'Puerto', type: 'number', placeholder: '21' },
+    { k: 'seguro', label: 'Conexión segura (FTP con SSL/TLS)', type: 'checkbox' },
+  ];
+  const estadoHtml = e.enCurso ? badge('Publicando…', 'info')
+    : e.ok === false ? `${badge('Error', 'err')} <span class="small">${esc(e.mensaje || '')}</span> <span class="small muted">(${datetime(e.ultimoIntento)})</span>`
+    : e.ultima ? `${badge('Publicada', 'ok')} <span class="small">${datetime(e.ultima)} · ${VG.n(e.productos || 0)} productos · ${e.subidos} archivo(s) subido(s)${e.borrados ? `, ${e.borrados} borrado(s)` : ''}</span>${d.pendiente ? ` ${badge('Hay cambios sin publicar', 'warn')}` : ''}`
+    : badge('Nunca se publicó desde Vixan', 'warn');
+  el.innerHTML = `<h3>🔄 Publicación automática de la tienda</h3>
+    <p class="muted small">Vixan revisa cada ${d.cadaMinutos} minutos si cambió algo de la tienda (productos, precios, stock, configuración o diseño) y, si cambió, la publica en tu hosting por FTP. Sube solo los archivos que cambiaron y nunca toca archivos que no sean de la tienda.</p>
+    <div style="margin:8px 0 12px">Estado: ${estadoHtml}</div>`;
+  const f = VG.form(fields, { ...f0, carpeta: f0.carpeta || '/public_html', puerto: f0.puerto || 21, seguro: f0.seguro !== false, diseno: f0.diseno || (d.disenos.length === 1 ? d.disenos[0] : '') });
+  el.appendChild(f);
+  const forzar = e.ok === false && /ya tiene archivos/.test(e.mensaje || '');
+  const b = VG.h(`<div class="toolbar" style="margin-top:12px"><button class="btn primary" data-g>Guardar</button><button class="btn" data-p>Probar conexión</button><button class="btn" data-pub>Publicar ahora</button>${forzar ? '<button class="btn" data-forzar title="Reemplaza los archivos que encontró en la carpeta">Publicar reemplazando lo que hay</button>' : ''}</div>`);
+  el.appendChild(b);
+  const guardar = () => VG.put('/api/tienda/publicacion', VG.readForm(f, fields));
+  const ocupado = (btn, txt) => { const t = btn.textContent; btn.disabled = true; btn.textContent = txt; return () => { btn.disabled = false; btn.textContent = t; }; };
+  b.querySelector('[data-g]').onclick = async () => { try { await guardar(); VG.toast('Publicación guardada'); publicacionConfig(el); } catch (err) { VG.toast(err.message, true); } };
+  b.querySelector('[data-p]').onclick = async (ev) => {
+    const listo = ocupado(ev.target, 'Conectando…');
+    try { await guardar(); const r = await VG.post('/api/tienda/publicacion/probar'); VG.toast(`Conexión correcta: ${r.carpeta} tiene ${r.archivos} archivo(s)${r.deLaTienda ? ', publicados por la tienda' : r.archivos ? '. Ojo: no son de la tienda, la primera vez va a pedir reemplazarlos' : ''}`); }
+    catch (err) { VG.toast(err.message, true); }
+    listo();
+  };
+  const publicarYa = (forzarla) => async (ev) => {
+    if (forzarla && !VG.confirm('Se van a reemplazar los archivos de la tienda que haya en esa carpeta del hosting (el .htaccess anterior queda guardado como copia). ¿Seguimos?')) return;
+    const listo = ocupado(ev.target, 'Publicando…');
+    try { await guardar(); const r = await VG.post('/api/tienda/publicacion/publicar', { forzar: forzarla }); VG.toast(`Tienda publicada: ${r.subidos} archivo(s) subido(s)`); }
+    catch (err) { VG.toast(err.message, true); }
+    listo(); publicacionConfig(el);
+  };
+  b.querySelector('[data-pub]').onclick = publicarYa(false);
+  b.querySelector('[data-forzar]')?.addEventListener('click', publicarYa(true));
+  if (e.enCurso) setTimeout(() => { if (el.isConnected) publicacionConfig(el); }, 4000);
 }
 
 // ═════════════ Cobros, envíos y condiciones de la tienda ═════════════

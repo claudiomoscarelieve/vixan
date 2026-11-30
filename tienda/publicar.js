@@ -21,10 +21,11 @@ const { cargarConfig } = require('./src/config');
 const MANIFIESTO = 'vixan-manifiesto.json';
 const IGNORAR_EN_RAIZ = new Set(['.', '..', 'cgi-bin', '.well-known', '.ftpquota', 'error_log', '.htaccess.vixan-respaldo', MANIFIESTO]);
 
-async function publicar({ probar = false, forzar = false, log = console.log } = {}) {
-  const cfg = cargarConfig();
+// Desde la línea de comandos usa config.json y la clave de VIXAN_FTP_CLAVE.
+// Vixan la llama directamente con { cfg, clave } (publicación automática desde Mi tienda).
+async function publicar({ probar = false, forzar = false, log = console.log, cfg = cargarConfig(), clave: claveDada } = {}) {
   const ftp = cfg.ftp || {};
-  const clave = process.env.VIXAN_FTP_CLAVE || ftp.clave;
+  const clave = claveDada || process.env.VIXAN_FTP_CLAVE || ftp.clave;
   if (!ftp.host || !ftp.usuario || !clave) throw new Error('Faltan datos de FTP: config.json → ftp.host y ftp.usuario, y la contraseña en VIXAN_FTP_CLAVE.');
   const carpeta = (ftp.carpeta || '/public_html').replace(/\/$/, '') || '/';
 
@@ -75,7 +76,7 @@ async function publicar({ probar = false, forzar = false, log = console.log } = 
         subir.slice(0, 40).forEach((r) => log(`  + ${r}`));
         if (subir.length > 40) log(`  … y ${subir.length - 40} más`);
         borrar.forEach((r) => log(`  − ${r}`));
-        return { subidos: 0, borrados: 0, probar: true, pendientes: subir.length + borrar.length };
+        return { subidos: 0, borrados: 0, probar: true, pendientes: subir.length + borrar.length, total, productos };
       }
 
       // Si había un .htaccess que no era de la tienda, se guarda una copia antes de reemplazarlo
@@ -106,7 +107,7 @@ async function publicar({ probar = false, forzar = false, log = console.log } = 
       fs.writeFileSync(archivoManifiesto, JSON.stringify({ version: require('./package.json').version, fecha: new Date().toISOString(), archivos: manifiesto }));
       await cliente.uploadFrom(archivoManifiesto, MANIFIESTO);
       log(`Listo: ${hechos} subido(s), ${borrar.length} borrado(s).`);
-      return { subidos: hechos, borrados: borrar.length };
+      return { subidos: hechos, borrados: borrar.length, total, productos };
     } finally {
       cliente.close();
     }
@@ -115,7 +116,29 @@ async function publicar({ probar = false, forzar = false, log = console.log } = 
   }
 }
 
-module.exports = { publicar };
+// Prueba la conexión: entra, va a la carpeta y cuenta qué hay (sin subir ni borrar nada)
+async function probarConexion({ cfg, clave }) {
+  const ftp = cfg.ftp || {};
+  if (!ftp.host || !ftp.usuario || !clave) throw new Error('Faltan el servidor, el usuario o la contraseña del FTP');
+  const carpeta = (ftp.carpeta || '/public_html').replace(/\/$/, '') || '/';
+  const cliente = new Client(20000);
+  try {
+    await cliente.access({ host: ftp.host, port: ftp.puerto || 21, user: ftp.usuario, password: clave, secure: ftp.seguro === false ? false : true, secureOptions: ftp.ignorarCertificado ? { rejectUnauthorized: false } : undefined });
+    await cliente.cd(carpeta);
+    const lista = await cliente.list();
+    const nombres = lista.map((f) => f.name).filter((n) => !IGNORAR_EN_RAIZ.has(n) || n === MANIFIESTO);
+    return { carpeta, archivos: nombres.filter((n) => n !== MANIFIESTO).length, deLaTienda: nombres.includes(MANIFIESTO) };
+  } catch (e) {
+    const m = String(e.message || e);
+    if (/530|login|auth/i.test(m)) throw new Error('El hosting rechazó el usuario o la contraseña del FTP');
+    if (/550|No such|not found/i.test(m)) throw new Error(`No existe la carpeta ${carpeta} en el hosting`);
+    if (/ENOTFOUND|EAI_AGAIN/i.test(m)) throw new Error(`No se encuentra el servidor ${ftp.host}`);
+    if (/TLS|SSL|certificate/i.test(m)) throw new Error(`Falló la conexión segura (FTPS): ${m}. Si el hosting no la soporta, destildá "Conexión segura"`);
+    throw new Error(`No se pudo conectar al FTP: ${m}`);
+  } finally { cliente.close(); }
+}
+
+module.exports = { publicar, probarConexion };
 
 if (require.main === module) {
   const args = new Set(process.argv.slice(2));

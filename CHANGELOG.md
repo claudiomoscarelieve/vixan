@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.11.0 + Vixan Tienda 0.6.1 — 30/11/2026
+**Publicación automática de la tienda desde Vixan**:
+- **Mi tienda → Publicación automática**: diseño de la tienda (carpeta de `tienda/clientes/`), servidor, usuario, contraseña y carpeta del FTP, conexión segura. La contraseña se guarda en Vixan y no viaja en la configuración general.
+- Cada 3 minutos Vixan revisa si cambió algo que se ve en la tienda (catálogo publicado, precios, stock, configuración de Mi tienda, diseño o código de la tienda) y, si cambió, la publica subiendo solo los archivos que cambiaron. Sin cambios, no hace nada.
+- **Probar conexión** (con mensajes claros para usuario/contraseña, carpeta inexistente, servidor no encontrado y FTPS), **Publicar ahora**, **Publicar reemplazando lo que hay** para la primera vez, estado de la última publicación, aviso de cambios sin publicar, reintento cada 15 minutos después de un error y registro en eventos.
+- Ya no hacen falta el archivo de claves ni el script del servidor (siguen funcionando como alternativa; no usar los dos a la vez).
+- Tienda: `publicar.js` y la fuente de datos aceptan la configuración y el catálogo desde Vixan (sin pedirlo por internet).
+
 ## 1.10.1 — 27/11/2026
 - Emails: si no se cargó "Nombre del remitente" en Correo para avisos, se usa el nombre de la tienda (antes el correo mostraba solo la parte del email antes de la @).
 

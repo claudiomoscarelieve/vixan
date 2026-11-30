@@ -21,7 +21,7 @@ Hay tres tipos de usuario:
 | Qué cambió en cada versión | `CHANGELOG.md` en el repositorio. La versión instalada se ve en **Panel Vixan → Servidor** |
 | Estas guías | Carpeta `docs/` del repositorio |
 | Los datos (clientes, pedidos, conexiones) | Solo en el servidor, en `/opt/vixan/data`. Nunca se suben a GitHub |
-| Las tiendas de los clientes | Código y configuración en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); claves y scripts de publicación en el servidor, en `/root/.tienda-<cliente>.env` y `/root/publicar-<cliente>.sh` |
+| Las tiendas de los clientes | Código y diseño en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); datos del FTP y estado de la publicación en Vixan, en **Vixan Market → Mi tienda → Publicación automática** |
 
 ## Actualizar Vixan en el servidor
 
@@ -126,7 +126,7 @@ Hay dos formas de tenerla:
 | Cómo se instala | Se publica por FTP desde el servidor de Vixan | `bash deploy/instalar.sh` en el servidor del cliente |
 | Ejemplo | tutiendaconia.com.ar (DonWeb/Ferozo) | — |
 
-Lo que sigue es para el **hosting compartido**, que es como está funcionando hoy.
+Lo que sigue es para el **hosting compartido**, que es como está funcionando hoy. Vixan la publica solo (paso 4).
 
 ### Paso 1: preparar la cuenta del cliente en Vixan
 
@@ -153,24 +153,34 @@ Las claves y el ID **no van en esa carpeta**: van en el archivo de claves del se
 2. En Cloudflare, en la zona del dominio, creá dos registros **A**, `@` y `www`, con la **IP del hosting**, en nube **naranja**, y en **SSL/TLS** elegí **Flexible**. La tienda fuerza https y redirige `www` al dominio sola.
 3. Tené a mano los datos del FTP: servidor (por ejemplo `a0131370.ferozo.com`), usuario y contraseña, y si acepta FTP con SSL/TLS.
 
-### Paso 4: publicar desde el servidor de Vixan
+### Paso 4: activar la publicación automática
 
-La tienda se publica desde el servidor de Vixan, que ya tiene Node y el código. Una vez por tienda:
+Vixan publica la tienda solo: cada 3 minutos revisa si cambió algo que se ve en la tienda (productos, precios, stock, configuración de Mi tienda o el diseño del repositorio) y, si cambió, sube por FTP únicamente los archivos que cambiaron. Si no cambió nada, no hace nada.
 
-1. Conectate al servidor (`ssh root@201.32.133.236`) y creá el archivo de claves:
-   ```
-   nano /root/.tienda-<cliente>.env
-   ```
-   Escribí estas tres líneas con los datos entre comillas simples:
+En la cuenta del cliente, **Vixan Market → Mi tienda → Publicación automática**:
+1. **Diseño de la tienda**: la carpeta de `tienda/clientes/` de este cliente (por ejemplo `tutiendaconia`).
+2. **Servidor FTP**, **Usuario**, **Contraseña** y **Carpeta en el hosting** (normalmente `/public_html`). Dejá tildada **Conexión segura** si el hosting acepta FTP con SSL/TLS. La contraseña queda guardada en Vixan y no se muestra en ningún otro lado.
+3. **Probar conexión**: dice cuántos archivos hay en la carpeta y si son de la tienda.
+4. Tildá **Publicar automáticamente cuando cambia algo** y tocá **Guardar**. Para no esperar, **Publicar ahora**.
+
+El **Estado** muestra la última publicación (cuántos productos y archivos), si hay cambios sin publicar o el último error. Cada publicación queda también en el registro de eventos.
+
+**La primera vez** puede dar el error "La carpeta … ya tiene archivos": es una protección para no pisar otro sitio. Si esos archivos son de la tienda (por ejemplo, una versión subida a mano), aparece el botón **Publicar reemplazando lo que hay**. El `.htaccess` anterior queda guardado como `.htaccess.vixan-respaldo`. Desde ahí Vixan sabe qué archivos son suyos y nunca toca otros. Si en esa carpeta ya publicaba el script del servidor (paso 5), no hace falta: la toma como propia.
+
+Al actualizar Vixan, las tiendas con publicación automática se actualizan solas en los minutos siguientes (el cambio de código de la tienda también cuenta como cambio).
+
+### Paso 5: publicar desde la línea de comandos (alternativa)
+
+Solo si no usás la publicación automática (por ejemplo, para una prueba). **No uses las dos a la vez para la misma tienda**: si tenías la tarea programada de abajo, borrala al activar la publicación automática con `crontab -e` (borrá la línea de la tienda, guardá con Ctrl + O y salí con Ctrl + X) o con `crontab -r` si es la única tarea.
+
+1. Archivo de claves (con `nano /root/.tienda-<cliente>.env`), tres líneas con los datos entre comillas simples:
    ```
    VIXAN_TIENDA_ID='el ID de la tienda'
    VIXAN_TIENDA_CLAVE='vt_...'
    VIXAN_FTP_CLAVE='contraseña del FTP'
    ```
-   Guardá con **Ctrl + O**, Enter, y salí con **Ctrl + X**. Después: `chmod 600 /root/.tienda-<cliente>.env`.
-
-   Usá `nano` para cargar claves: comandos que piden datos con `read` se rompen al pegarlos desde PowerShell (aparece `[200~`). Para comprobar el archivo sin mostrar las claves: `cut -d= -f1 /root/.tienda-<cliente>.env` tiene que mostrar los tres nombres.
-2. Creá el script para publicar (pegá todo el bloque junto):
+   Guardá con **Ctrl + O**, Enter, salí con **Ctrl + X** y protegelo: `chmod 600 /root/.tienda-<cliente>.env`. Usá `nano` para cargar claves: los comandos que piden datos con `read` se rompen al pegarlos desde PowerShell (aparece `[200~`).
+2. Script (pegá todo el bloque junto):
    ```
    cat > /root/publicar-<cliente>.sh <<'FIN'
    #!/bin/bash
@@ -181,19 +191,7 @@ La tienda se publica desde el servidor de Vixan, que ya tiene Node y el código.
    FIN
    chmod 700 /root/publicar-<cliente>.sh
    ```
-3. Publicá: `bash /root/publicar-<cliente>.sh`. Al terminar dice **"Tienda exportada: N archivos (catálogo vixan, N productos)"** y **"Listo: N subido(s), N borrado(s)"**. Las siguientes veces sube solo lo que cambió.
-
-**La primera vez** puede frenar con "La carpeta /public_html del hosting ya tiene archivos": es una protección para no pisar otro sitio. Si esos archivos son de la tienda (por ejemplo, una primera versión subida a mano con un zip), publicá una sola vez con `bash /root/publicar-<cliente>.sh --forzar`. El `.htaccess` que había queda guardado como `.htaccess.vixan-respaldo`. Desde ahí el comando sabe qué archivos son suyos y nunca toca otros.
-
-Cuando actualices Vixan, actualizá también la tienda: `cd /root/vixan && git pull && bash deploy/actualizar.sh && bash /root/publicar-<cliente>.sh`.
-
-### Paso 5: publicación automática (opcional)
-
-Para que los cambios de precio, stock, nombres o fotos lleguen solos a la tienda cada 15 minutos:
-```
-(crontab -l 2>/dev/null; echo '*/15 * * * * /root/publicar-<cliente>.sh >> /var/log/tienda-<cliente>.log 2>&1') | crontab -
-```
-Si no hubo cambios no sube nada. El resultado queda en el registro: `tail /var/log/tienda-<cliente>.log`. Para ver las tareas programadas: `crontab -l`.
+3. Publicar: `bash /root/publicar-<cliente>.sh` (la primera vez, si hay archivos que no son de la tienda: `--forzar`).
 
 ### Paso 6: probar la tienda antes de anunciarla
 
@@ -208,12 +206,13 @@ Usá una ventana de incógnito (Ctrl + Shift + N) para no mezclar sesiones.
 
 | Qué pasa | Qué hacer |
 | --- | --- |
-| "Falta la conexión con Vixan" al publicar | El archivo de claves no tiene `VIXAN_TIENDA_CLAVE` o está vacía: revisalo con `nano` |
-| "La carpeta … ya tiene archivos" | Ver el paso 4: si son de la tienda, publicá una vez con `--forzar` |
+| La publicación automática da error | El mensaje está en **Mi tienda → Publicación automática → Estado**. **Probar conexión** dice si el problema es el usuario, la contraseña, la carpeta o la conexión segura. Después de un error, Vixan reintenta cada 15 minutos o cuando cambia algo |
+| "Falta la conexión con Vixan" al publicar con el script | El archivo de claves no tiene `VIXAN_TIENDA_CLAVE` o está vacía: revisalo con `nano` |
+| "La carpeta … ya tiene archivos" | Ver el paso 4: si son de la tienda, **Publicar reemplazando lo que hay** (o `--forzar` con el script) |
 | Vixan rechaza la clave de la tienda | Se generó una nueva o se desconectó la tienda: generá otra en Mi tienda y cambiala en el archivo de claves |
-| La tienda muestra productos de ejemplo | `"fuente"` no está en `"vixan"` en `config.json`, o la publicación falló: mirá lo que dice el comando |
-| Un producto no aparece | Tiene que estar marcado para publicar, activo, con precio en la lista de la tienda y fuera de los SKUs ocultos. **Mi tienda → Ver qué publica** muestra la lista exacta. Después, volvé a publicar |
-| El comprador no puede ingresar o registrarse | **Mi tienda → Dirección de la tienda** tiene que coincidir con la dirección real, y el archivo de claves tiene que tener `VIXAN_TIENDA_ID`. Después de corregirlo, publicá |
+| La tienda muestra productos de ejemplo | La publicación nunca terminó bien: mirá el Estado en Publicación automática |
+| Un producto no aparece | Tiene que estar marcado para publicar, activo, con precio en la lista de la tienda y fuera de los SKUs ocultos. **Mi tienda → Ver qué publica** muestra la lista exacta |
+| El comprador no puede ingresar o registrarse | **Mi tienda → Dirección de la tienda** tiene que coincidir con la dirección real, Con la publicación automática se corrige sola en unos minutos; con el script, el archivo de claves tiene que tener `VIXAN_TIENDA_ID` |
 | Un botón no hace nada o se ve una versión vieja | Ctrl + F5. Si sigue: Cloudflare → **Caching → Purge Everything** |
 | No llegan los emails | **Mi tienda → Correo para avisos → Enviar email de prueba**: el mensaje de error dice qué falta. Revisá también el correo no deseado |
 | El remitente aparece como "ayuda" u otra palabra | Completá **Nombre del remitente** en Correo para avisos |

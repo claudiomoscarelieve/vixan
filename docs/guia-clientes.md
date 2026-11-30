@@ -117,6 +117,7 @@ Si tenés tienda online de Vixan, muestra los productos que marcás para publica
 - **Datos para la tienda** (en la misma ficha): subcategoría, venta por bulto (por ejemplo de a 6 unidades), precio anterior para mostrarlo como oferta, novedad, descripción y fotos (una dirección https por línea).
 - **Lista de precios**: en **Vixan Market → Mi tienda**. Ahí también ves cuántos productos están publicados y **Ver qué publica** muestra la lista exacta.
 - **Ocultar productos** sin desmarcarlos: cargá sus SKU en **SKUs que no se muestran en la tienda**.
+- **Cuándo se ven los cambios**: si tu tienda tiene la **publicación automática** activada (Mi tienda → Publicación automática), los cambios de productos, precios y stock aparecen en la tienda en pocos minutos. El estado muestra la última publicación y si hay cambios pendientes; con **Publicar ahora** no esperás.
 
 ### Compradores con cuenta
 
