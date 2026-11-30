@@ -21,6 +21,7 @@ Hay tres tipos de usuario:
 | Qué cambió en cada versión | `CHANGELOG.md` en el repositorio. La versión instalada se ve en **Panel Vixan → Servidor** |
 | Estas guías | Carpeta `docs/` del repositorio |
 | Los datos (clientes, pedidos, conexiones) | Solo en el servidor, en `/opt/vixan/data`. Nunca se suben a GitHub |
+| Las tiendas de los clientes | Código y configuración en `tienda/` del repositorio (una carpeta por cliente en `tienda/clientes/`); claves y scripts de publicación en el servidor, en `/root/.tienda-<cliente>.env` y `/root/publicar-<cliente>.sh` |
 
 ## Actualizar Vixan en el servidor
 
@@ -112,26 +113,114 @@ Los clientes se crean desde el **Panel Vixan**, que solo ve el superadmin. Cada 
 - **Entrar**: abre la cuenta de ese cliente para revisar o darle soporte. También podés cambiar de cliente con el selector de arriba a la derecha.
 - **Suspender**: le corta el acceso sin borrar sus datos. **Reactivar** lo devuelve.
 
-## Conectar la tienda de un cliente (Vixan Tienda)
+## Tiendas de clientes (Vixan Tienda)
 
-Vixan Tienda es la tienda online de cada cliente (carpeta `tienda/` del repositorio). Muestra los productos que el cliente marca para publicar, con su precio y stock de Vixan.
+Vixan Tienda es la tienda online de cada cliente (carpeta `tienda/` del repositorio). Muestra los productos que el cliente marca para publicar, con el precio de su lista y el stock de Vixan. Los compradores con cuenta aprobada ven sus propios precios y compran con Mercado Pago, transferencia o pago a coordinar; los pedidos entran a Vixan y reservan stock.
 
-1. Entrá a la cuenta del cliente (Panel Vixan → **Entrar**).
-2. En **Catálogo**, cargá los productos con **📥 Importar desde Excel/CSV** (con la opción *Publicar en la tienda*) o editalos uno por uno y marcá **Publicar en la tienda**. Ahí mismo se cargan la subcategoría, la venta por bulto, la descripción y las fotos (una dirección https por línea).
-3. En **Vixan Market → Mi tienda**, elegí la **lista de precios** de la tienda y tocá **Generar clave de la tienda**. Copiá la clave: no se vuelve a mostrar.
-4. En la configuración de la tienda (`tienda/clientes/<cliente>/config.json`): `"fuente": "vixan"` y `"vixan": { "url": "https://app.vixan.com.ar", "tienda": "<ID de la tienda>" }`. El **ID de la tienda** está en Mi tienda, en la tarjeta de conexión; habilita el ingreso de compradores. En **Mi tienda → Dirección de la tienda** tiene que estar la dirección exacta de la tienda (por ejemplo `https://tutiendaconia.com.ar`): Vixan solo acepta ingresos desde ahí.
-5. Publicá con la clave en una variable (no se guarda en ningún archivo). Desde Windows, en **cmd**:
+Hay dos formas de tenerla:
 
+| | Hosting compartido (PHP, por FTP) | Servidor con Node |
+| --- | --- | --- |
+| Costo | El más barato | Más caro |
+| Precios y stock | Se actualizan cada vez que se publica (por ejemplo cada 15 minutos) | Al instante |
+| Cómo se instala | Se publica por FTP desde el servidor de Vixan | `bash deploy/instalar.sh` en el servidor del cliente |
+| Ejemplo | tutiendaconia.com.ar (DonWeb/Ferozo) | — |
+
+Lo que sigue es para el **hosting compartido**, que es como está funcionando hoy.
+
+### Paso 1: preparar la cuenta del cliente en Vixan
+
+1. Panel Vixan → **+ Nuevo cliente** (si no existe) y después **Entrar** en esa cuenta.
+2. **Catálogo**: cargá los productos con **📥 Importar desde Excel/CSV** dejando tildado *Publicar en la tienda*, o editalos uno por uno y marcá **Publicar en la tienda**. En la ficha también van la subcategoría, la venta por bulto, el precio anterior (oferta), la descripción y las fotos (una dirección https por línea).
+3. **Vixan Market → Mi tienda**:
+   - **Nombre de la tienda** (se usa en los emails), **Lista de precios** y **Dirección de la tienda** con la dirección exacta, por ejemplo `https://tutiendaconia.com.ar`. Vixan solo acepta ingresos de compradores desde esa dirección. Tocá **Guardar**.
+   - **Generar clave de la tienda**: copiala y guardala, no se vuelve a mostrar. Es la clave con la que la tienda lee el catálogo.
+   - Copiá también el **ID de la tienda** (tarjeta "Conexión con Vixan Tienda"). No es secreto: habilita el ingreso de compradores.
+   - **Cobros y envíos**: formas de pago (Mercado Pago con el Access Token de producción, transferencia con los datos bancarios, pago a coordinar), retiro y envío, compra mínima, descuento por volumen e IVA. Cómo sacar el Access Token está en la guía para clientes.
+   - **Correo para avisos**: una casilla del dominio de la tienda (en DonWeb: servidor `mail.<dominio>`, SSL, puerto 465) y el **Nombre del remitente**. Probalo con **Enviar email de prueba**.
+
+### Paso 2: la configuración de la tienda en el repositorio
+
+Cada tienda tiene su carpeta `tienda/clientes/<cliente>/`, con:
+- `config.json`: nombre, dirección, colores, avisos de la barra superior, banners, WhatsApp (con 549 adelante para celulares argentinos), textos de pago y envío, datos del FTP (`ftp.host`, `ftp.usuario`, `ftp.carpeta`) y la conexión con Vixan (`"fuente": "vixan"`, `"vixan": { "url": "https://app.vixan.com.ar" }`).
+- `recursos/`: logo, favicon e imágenes de la tienda.
+
+Las claves y el ID **no van en esa carpeta**: van en el archivo de claves del servidor (paso 4). Los cambios de `config.json` se hacen en el repositorio (pedímelos y los subo); si los editás directamente en el servidor, el próximo `git pull` los pisa o falla.
+
+### Paso 3: el hosting y el dominio (solo la primera vez)
+
+1. En el panel del hosting (DonWeb), agregá el dominio a la cuenta y dejá la carpeta `/public_html` vacía (si tiene una página de bienvenida o un `index.php`, movelo o borralo).
+2. En Cloudflare, en la zona del dominio, creá dos registros **A**, `@` y `www`, con la **IP del hosting**, en nube **naranja**, y en **SSL/TLS** elegí **Flexible**. La tienda fuerza https y redirige `www` al dominio sola.
+3. Tené a mano los datos del FTP: servidor (por ejemplo `a0131370.ferozo.com`), usuario y contraseña, y si acepta FTP con SSL/TLS.
+
+### Paso 4: publicar desde el servidor de Vixan
+
+La tienda se publica desde el servidor de Vixan, que ya tiene Node y el código. Una vez por tienda:
+
+1. Conectate al servidor (`ssh root@201.32.133.236`) y creá el archivo de claves:
+   ```
+   nano /root/.tienda-<cliente>.env
+   ```
+   Escribí estas tres líneas con los datos entre comillas simples:
+   ```
+   VIXAN_TIENDA_ID='el ID de la tienda'
+   VIXAN_TIENDA_CLAVE='vt_...'
+   VIXAN_FTP_CLAVE='contraseña del FTP'
+   ```
+   Guardá con **Ctrl + O**, Enter, y salí con **Ctrl + X**. Después: `chmod 600 /root/.tienda-<cliente>.env`.
+
+   Usá `nano` para cargar claves: comandos que piden datos con `read` se rompen al pegarlos desde PowerShell (aparece `[200~`). Para comprobar el archivo sin mostrar las claves: `cut -d= -f1 /root/.tienda-<cliente>.env` tiene que mostrar los tres nombres.
+2. Creá el script para publicar (pegá todo el bloque junto):
+   ```
+   cat > /root/publicar-<cliente>.sh <<'FIN'
+   #!/bin/bash
+   set -a; . /root/.tienda-<cliente>.env; set +a
+   cd /root/vixan/tienda || exit 1
+   [ -d node_modules ] || npm ci --omit=dev --silent
+   exec flock -n /tmp/tienda-<cliente>.lock node publicar.js --config clientes/<cliente>/config.json "$@"
+   FIN
+   chmod 700 /root/publicar-<cliente>.sh
+   ```
+3. Publicá: `bash /root/publicar-<cliente>.sh`. Al terminar dice **"Tienda exportada: N archivos (catálogo vixan, N productos)"** y **"Listo: N subido(s), N borrado(s)"**. Las siguientes veces sube solo lo que cambió.
+
+**La primera vez** puede frenar con "La carpeta /public_html del hosting ya tiene archivos": es una protección para no pisar otro sitio. Si esos archivos son de la tienda (por ejemplo, una primera versión subida a mano con un zip), publicá una sola vez con `bash /root/publicar-<cliente>.sh --forzar`. El `.htaccess` que había queda guardado como `.htaccess.vixan-respaldo`. Desde ahí el comando sabe qué archivos son suyos y nunca toca otros.
+
+Cuando actualices Vixan, actualizá también la tienda: `cd /root/vixan && git pull && bash deploy/actualizar.sh && bash /root/publicar-<cliente>.sh`.
+
+### Paso 5: publicación automática (opcional)
+
+Para que los cambios de precio, stock, nombres o fotos lleguen solos a la tienda cada 15 minutos:
 ```
-cd ruta\al\repositorio\vixan\tienda
-set VIXAN_TIENDA_CLAVE=vt_...
-set VIXAN_FTP_CLAVE=contraseña-del-ftp
-node publicar.js --config clientes/<cliente>/config.json
+(crontab -l 2>/dev/null; echo '*/15 * * * * /root/publicar-<cliente>.sh >> /var/log/tienda-<cliente>.log 2>&1') | crontab -
 ```
+Si no hubo cambios no sube nada. El resultado queda en el registro: `tail /var/log/tienda-<cliente>.log`. Para ver las tareas programadas: `crontab -l`.
 
-La clave de la tienda solo puede leer el catálogo publicado: no ve pedidos, clientes ni nada más de la cuenta. En **Mi tienda** se ve cuándo se conectó la tienda por última vez, y **Ver qué publica** muestra la lista exacta. **Generar clave nueva** o **Desconectar** dejan sin acceso a la clave anterior.
+### Paso 6: probar la tienda antes de anunciarla
 
-Cada vez que cambian precios o stock hay que volver a publicar (el comando sube solo lo que cambió). La tienda en servidor con Node lee el catálogo sola cada 5 minutos.
+Usá una ventana de incógnito (Ctrl + Shift + N) para no mezclar sesiones.
+
+1. **Cuenta**: en `https://<dominio>/cuenta/` creá una cuenta con otro email tuyo. Tienen que llegar dos emails (a vos el aviso, al comprador la confirmación). Aprobala en **Vixan Market → Compradores** eligiendo su lista: llega el email de cuenta aprobada.
+2. **Precios**: ingresá con esa cuenta y revisá que los precios sean los de su lista.
+3. **Pedido con transferencia**: agregá productos, **Mi pedido → Finalizar compra**, elegí retiro y transferencia y confirmá. Tiene que aparecer el pedido **VT-…** con tus datos bancarios, en Vixan → **Vixan Market → Pedidos** como pendiente (con el stock reservado), y llegar los emails. Marcá el pago como Pagado en Vixan y revisá que en **Mi cuenta → Mis pedidos** figure pagado.
+4. **Mercado Pago**: creá un producto de prueba de $100, publicalo, compralo con Mercado Pago pagando con **otra cuenta o tarjeta** (no se puede pagar a la propia cuenta vendedora). Al volver tiene que decir "¡Listo! Recibimos el pago de tu pedido" y en Vixan figurar **Pagado** y **Para armar**. Devolvé la plata desde Mercado Pago (**Actividad → el pago → Devolver dinero**) y cancelá el pedido en Vixan.
+
+### Si algo falla en la tienda
+
+| Qué pasa | Qué hacer |
+| --- | --- |
+| "Falta la conexión con Vixan" al publicar | El archivo de claves no tiene `VIXAN_TIENDA_CLAVE` o está vacía: revisalo con `nano` |
+| "La carpeta … ya tiene archivos" | Ver el paso 4: si son de la tienda, publicá una vez con `--forzar` |
+| Vixan rechaza la clave de la tienda | Se generó una nueva o se desconectó la tienda: generá otra en Mi tienda y cambiala en el archivo de claves |
+| La tienda muestra productos de ejemplo | `"fuente"` no está en `"vixan"` en `config.json`, o la publicación falló: mirá lo que dice el comando |
+| Un producto no aparece | Tiene que estar marcado para publicar, activo, con precio en la lista de la tienda y fuera de los SKUs ocultos. **Mi tienda → Ver qué publica** muestra la lista exacta. Después, volvé a publicar |
+| El comprador no puede ingresar o registrarse | **Mi tienda → Dirección de la tienda** tiene que coincidir con la dirección real, y el archivo de claves tiene que tener `VIXAN_TIENDA_ID`. Después de corregirlo, publicá |
+| Un botón no hace nada o se ve una versión vieja | Ctrl + F5. Si sigue: Cloudflare → **Caching → Purge Everything** |
+| No llegan los emails | **Mi tienda → Correo para avisos → Enviar email de prueba**: el mensaje de error dice qué falta. Revisá también el correo no deseado |
+| El remitente aparece como "ayuda" u otra palabra | Completá **Nombre del remitente** en Correo para avisos |
+| Mercado Pago no acepta el Access Token | Tiene que ser el de **producción** (empieza con `APP_USR-`), copiado completo |
+| El pago se aprobó pero el pedido sigue pendiente | Al volver a la tienda se verifica solo. Si el comprador cerró la ventana, depende de la notificación de Mercado Pago: el servidor tiene que tener `PUBLIC_URL=https://app.vixan.com.ar` en `/opt/vixan/.env` |
+| Un pedido con Mercado Pago se canceló solo | No se pagó dentro del plazo (48 h por defecto, se cambia en Cobros y envíos). El stock se liberó |
+| PowerShell no deja escribir | Hiciste clic adentro y quedó en modo selección: apretá **Esc**. Para que no pase: clic derecho en la barra de título → Propiedades → destildá "Modo de edición rápida" |
 
 ## Copias de seguridad
 
