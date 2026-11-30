@@ -60,13 +60,32 @@ Cada pedido pasa por estos estados: Pendiente → Para armar → Para despachar 
 Lo que une un producto de tu tienda con uno de Vixan es el **SKU**: tiene que ser idéntico en los dos lados. Revisá que cada producto, y cada variante, tenga SKU en WooCommerce.
 
 1. En WordPress, andá a **WooCommerce → Ajustes → Avanzado → API REST → Añadir clave**. Elegí un usuario administrador y permisos **Lectura/Escritura**. Copiá la consumer key y la consumer secret: la secret se muestra una sola vez.
-2. En Vixan, andá a **Integraciones → WooCommerce**, cargá la URL de tu tienda y las dos claves, marcá las dos opciones y tocá **Guardar**.
+2. En Vixan, andá a **Integraciones**, elegí **WooCommerce** en la lista de canales y abrí **Conexión y sincronización** (o tocá **+ Conectar cuenta**). Cargá la URL de tu tienda y las dos claves, marcá las dos opciones y tocá **Guardar**.
 3. **1. Productos:** tocá **Importar productos**. Si querés, Vixan toma como stock inicial la cantidad que tiene cada producto en la tienda.
 4. **2. Pedidos:** tocá **Sincronizar pedidos**. La primera vez trae todo el historial.
 5. **3. Clientes:** si tu checkout pide DNI/CUIT o condición de IVA (por ejemplo, con Checkout Field Editor), tocá **detectar / cambiar**, revisá que Vixan haya elegido bien esos campos y tocá **Guardar**. Después tocá **Importar clientes**: trae a todos los compradores, con o sin cuenta, sin duplicarlos (los reconoce por email).
 6. Completá costo, marca y proveedor de cada producto en **Catálogo y precios**.
 
 Desde ahí, Vixan trae los pedidos nuevos cada 5 minutos, crea o vincula el cliente de cada uno con el DNI/CUIT del checkout y le actualiza el stock a tu tienda cada vez que cambia. **El stock se maneja en Vixan:** si lo cambiás a mano en WooCommerce, Vixan lo vuelve a pisar.
+
+## La pantalla Integraciones
+
+Arriba ves cuántas cuentas tenés conectadas, cuántas hay que revisar, qué canales están listos para conectar y cuáles no usás. A la izquierda están los canales (Mercado Libre, WooCommerce, Ecommerce, Tienda Nube, Shopify y VTEX); tocá uno para ver sus cuentas a la derecha, con publicaciones o productos, ventas de los últimos 7 días, la última sincronización y los errores.
+
+Debajo de cada cuenta elegís qué sincroniza. Cada cambio se guarda solo:
+
+| Opción | Qué hace |
+|---|---|
+| **Stock** | Manda el stock disponible de Vixan al canal cada vez que cambia |
+| **Precio** | Manda el precio al canal: el de la **Lista** elegida más el **Recargo**. Al activarlo se envían todos los precios y después solo los que cambian |
+| **Lista** | Qué lista de precios usa la cuenta (por ejemplo, Minorista). "Precio general" es el precio del Catálogo |
+| **Recargo** | Porcentaje que se suma a la lista, por ejemplo para cubrir la comisión del canal. Puede ser negativo |
+
+- **WooCommerce:** Stock y Precio funcionan. El precio se carga como precio normal del producto en WooCommerce; las ofertas que cargues allá no se tocan. Si cambiás un precio a mano en WooCommerce con Precio activado, Vixan lo vuelve a pisar.
+- **Mercado Libre:** podés dejar elegidas la lista y el recargo, pero el envío de stock y precio todavía no está disponible.
+- **Ecommerce:** tu tienda siempre muestra el stock y el precio de Vixan. La lista elegida es la que ve quien entra sin cuenta; cada comprador aprobado ve la suya. La publicación se configura en **Ecommerce → Mi tienda**.
+
+El desplegable **Qué lista de precios usa cada cuenta** resume todo en una tabla. Por ahora se puede conectar una cuenta por canal.
 
 ## Catálogo y precios
 
@@ -314,7 +333,7 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | Finanzas | Contabilidad | Posición de IVA, libros IVA con datos de ARCA, libro diario, mayor, balance, bienes de uso, bancos, cheques, préstamos, IIBB por provincia y plan de cuentas |
 | Finanzas | Auditoría | Pedidos cancelados después de despachados: aprobar devuelve el stock |
 | Clientes y canales | Clientes | Cartera (cuánto y cada cuánto compra cada uno) y datos de contacto |
-| Clientes y canales | Integraciones | Conexión con Mercado Libre y WooCommerce: productos, pedidos, clientes y stock |
+| Clientes y canales | Integraciones | Canales y cuentas conectadas: Mercado Libre, WooCommerce y Ecommerce; qué sincroniza cada una (stock, precio, lista y recargo) |
 | Clientes y canales | Gestión de integraciones | Publicaciones de Mercado Libre y si su stock coincide con el real |
 | Cuenta | Análisis por cuenta | Ventas y margen por cada cuenta conectada |
 | Cuenta | Configuración | Datos de facturación, conexión con ARCA, usuarios, descuentos por pago, costos y API |
@@ -332,7 +351,7 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | "Sin permiso" al guardar algo | Tu usuario es Operador; pedíle a un admin que lo haga |
 | "Las claves no tienen permiso de escritura" (WooCommerce) | En WordPress, editá la clave de la API y cambiá los permisos a Lectura/Escritura. Revisá también que el usuario de la clave sea Administrador o Gestor de tienda |
 | "Ya hay una sincronización con WooCommerce en curso" | La sincronización automática está trabajando. Esperá unos minutos y probá de nuevo |
-| Los clientes de WooCommerce entran sin DNI/CUIT | En Integraciones → WooCommerce → 3. Clientes, tocá "detectar / cambiar", elegí el campo correcto y volvé a importar clientes |
+| Los clientes de WooCommerce entran sin DNI/CUIT | En Integraciones → WooCommerce → Conexión y sincronización → 3. Clientes, tocá "detectar / cambiar", elegí el campo correcto y volvé a importar clientes |
 | "El CUIT … no es válido" o "Para factura A el cliente tiene que tener CUIT" | Corregí el CUIT en la ficha del cliente (11 números) y volvé a facturar |
 | "Desde $10.000.000 hay que identificar al consumidor final" | Cargale DNI o CUIT al cliente: ARCA lo exige en ventas de ese monto o más |
 | "El certificado no está autorizado para facturar" | En ARCA, Administrador de Relaciones → Nueva relación → Facturación Electrónica, eligiendo el certificado de Vixan |

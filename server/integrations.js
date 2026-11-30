@@ -100,7 +100,7 @@ publicRouter.get('/ml/callback', async (req, res) => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.message || 'Error de OAuth');
     const me = await (await fetch(`${ML_API}/users/me`, { headers: { Authorization: `Bearer ${j.access_token}` } })).json();
-    store.setSetting(t.id, 'ml', { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000, user_id: j.user_id, nickname: me.nickname });
+    store.setSetting(t.id, 'ml', { ...(store.getSettings(t.id).ml || {}), access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000, user_id: j.user_id, nickname: me.nickname });
     store.logEvent(t.id, null, 'ml.conectado', me.nickname);
     res.redirect('/#integraciones');
   } catch (e) { res.status(400).send(`No se pudo conectar Mercado Libre: ${e.message}`); }
@@ -164,5 +164,115 @@ privateRouter.post('/woo/campos', (req, res) => {
   res.json({ ok: true, data: true });
 });
 privateRouter.post('/woo/enviar-stock', wooAccion((req) => require('./woo').enviarStock(req.tenantId, { forzar: true })));
+
+// ───────────── Resumen de integraciones (pantalla Integraciones) ─────────────
+// Un canal puede tener cuentas; cada cuenta muestra su actividad y qué sincroniza (stock, precio, lista y recargo).
+const CANALES = [
+  { id: 'mercadolibre', nombre: 'Mercado Libre', descripcion: 'Ventas, stock y precios de tu cuenta de Mercado Libre.' },
+  { id: 'woocommerce', nombre: 'WooCommerce', descripcion: 'Pedidos, clientes, stock y precios de tu tienda WooCommerce.' },
+  { id: 'ecommerce', nombre: 'Ecommerce', descripcion: 'Tu tienda online de Vixan: catálogo, precios y stock publicados.' },
+  { id: 'tiendanube', nombre: 'Tienda Nube', descripcion: 'Ventas, stock y precios de tu tienda en Tienda Nube.' },
+  { id: 'shopify', nombre: 'Shopify', descripcion: 'Ventas, stock y precios de tu tienda en Shopify.' },
+  { id: 'vtex', nombre: 'VTEX', descripcion: 'Ventas, stock y precios de tu tienda en VTEX.' },
+];
+const hace7 = () => Date.now() - 7 * 86400000;
+const hostDe = (u) => { try { return new URL(/^https?:/.test(u) ? u : `https://${u}`).host.replace(/^www\./, ''); } catch { return u || ''; } };
+
+function resumen(t) {
+  const s = store.getSettings(t);
+  const pedidos = store.list(t, 'pedidos');
+  const ventas7 = (plats) => pedidos.filter((p) => plats.includes(p.plataforma) && p.estado !== 'cancelado' && new Date(p.fecha).getTime() >= hace7()).length;
+  const ctx = require('./catalogo').contexto(t, { stock: false });
+  const listas = [{ id: 'general', nombre: 'Precio general' }, ...ctx.listas.filter((l) => !l.archivada).map((l) => ({ id: String(l.id), nombre: l.nombre }))];
+  const nombreLista = (id) => listas.find((l) => String(l.id) === String(id || 'general'))?.nombre || 'Precio general';
+  const cuentas = {};
+
+  // Mercado Libre (una cuenta)
+  if (s.ml?.access_token) {
+    const pubs = store.list(t, 'publicaciones').filter((p) => /mercado/i.test(p.canal || 'Mercado Libre'));
+    const ult = pedidos.filter((p) => p.plataforma === 'Mercado Libre').map((p) => p.fecha).sort().pop() || null;
+    const sinSync = pubs.filter((p) => p.sync === false).length;
+    cuentas.mercadolibre = [{
+      id: 'ml', nombre: s.ml.nickname || 'Mercado Libre', detalle: s.ml.user_id ? `ML ${s.ml.user_id}` : '', principal: true,
+      publicaciones: pubs.length, pausadas: pubs.filter((p) => p.estado === 'Pausada').length, ventas7d: ventas7(['Mercado Libre']),
+      sync: ult, errores: sinSync, errorTexto: sinSync ? `${sinSync} publicaciones sin sincronizar` : '',
+      estado: 'Conectada',
+      stock: { on: !!s.ml.enviar_stock, editable: false }, precio: { on: !!s.ml.enviar_precio, editable: false },
+      lista: s.ml.lista || 'general', listaNombre: nombreLista(s.ml.lista), recargo: Number(s.ml.recargo) || 0, listaEditable: true,
+      nota: 'El envío de stock y precio a Mercado Libre se activa cuando se complete la integración. La lista y el recargo ya quedan guardados.',
+    }];
+  }
+  // WooCommerce (una cuenta)
+  const w = s.woo || {};
+  if (w.url && w.consumer_key && w.consumer_secret) {
+    const vinc = store.list(t, 'productos').filter((p) => p.woo_id).length;
+    const errores = [w.ultimo_error, w.ultimo_error_stock, w.ultimo_error_precio].filter(Boolean);
+    cuentas.woocommerce = [{
+      id: 'woo', nombre: hostDe(w.url), detalle: w.url, principal: true,
+      publicaciones: vinc, ventas7d: ventas7(['WooCommerce']),
+      sync: [w.ultima_sync_pedidos, w.ultimo_envio_stock, w.ultimo_envio_precio].filter(Boolean).sort().pop() || null,
+      errores: errores.length, errorTexto: errores.join(' · '),
+      estado: w.ultimo_error ? 'Para revisar' : 'Conectada',
+      stock: { on: !!w.enviar_stock, editable: true }, precio: { on: !!w.enviar_precio, editable: true },
+      lista: w.lista || 'general', listaNombre: nombreLista(w.lista), recargo: Number(w.recargo) || 0, listaEditable: true,
+    }];
+  }
+  // Ecommerce (la tienda de Vixan)
+  const ti = s.tienda || {}; const pub = s.tienda_publicacion || {}; const ftp = s.tienda_ftp || {};
+  if (ti.dominio || ftp.activo) {
+    let publicados = 0; try { publicados = require('./tienda').catalogoParaTienda(t).productos.length; } catch { /* sin catálogo */ }
+    cuentas.ecommerce = [{
+      id: 'tienda', nombre: hostDe(ti.dominio) || ti.nombre || 'Tu tienda', detalle: ti.nombre || '', principal: true,
+      publicaciones: publicados, ventas7d: ventas7(['Ecommerce', 'Vixan Market']),
+      sync: pub.ultima || null, errores: pub.ok === false ? 1 : 0, errorTexto: pub.ok === false ? pub.mensaje || 'La última publicación falló' : !pub.ultima ? 'La tienda todavía no se publicó desde Vixan: cargá los datos de FTP en Ecommerce → Mi tienda.' : '',
+      estado: pub.ok === false ? 'Para revisar' : pub.ultima ? 'Conectada' : 'Sin publicar',
+      stock: { on: true, editable: false }, precio: { on: true, editable: false },
+      lista: ti.lista || 'general', listaNombre: nombreLista(ti.lista), recargo: 0, listaEditable: true, sinRecargo: true,
+      nota: 'La tienda siempre muestra el stock y el precio de Vixan. La publicación y los cobros se configuran en Ecommerce → Mi tienda; cada comprador con cuenta ve su propia lista.',
+    }];
+  }
+  const canales = CANALES.map((c) => ({
+    ...c,
+    disponible: ['mercadolibre', 'woocommerce', 'ecommerce'].includes(c.id),
+    cuentas: cuentas[c.id] || [],
+    puedeConectar: c.id === 'mercadolibre' ? !!env('ML_CLIENT_ID') : ['woocommerce', 'ecommerce'].includes(c.id),
+    maxCuentas: 1,
+  }));
+  return { canales, listas, mlNotificaciones: `${baseUrl()}/api/hooks/mercadolibre`, mlAppConfigurada: !!env('ML_CLIENT_ID') };
+}
+
+privateRouter.get('/resumen', (req, res) => {
+  try { res.json({ ok: true, data: resumen(req.tenantId) }); } catch (e) { console.error('[integraciones]', e); res.status(500).json({ ok: false, error: 'No se pudo armar el resumen' }); }
+});
+
+// Guarda qué sincroniza una cuenta: stock, precio, lista y recargo
+privateRouter.put('/cuenta/:canal', async (req, res) => {
+  if (!['superadmin', 'admin'].includes(req.user?.rol)) return res.status(403).json({ ok: false, error: 'Solo un administrador puede cambiar las integraciones' });
+  const t = req.tenantId; const b = req.body || {}; const s = store.getSettings(t);
+  const lista = b.lista === undefined ? undefined : String(b.lista || 'general');
+  const recargo = b.recargo === undefined ? undefined : Math.max(-90, Math.min(500, Number(String(b.recargo).replace(',', '.')) || 0));
+  const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  try {
+    if (req.params.canal === 'woocommerce') {
+      if (!s.woo?.url) throw new Error('WooCommerce no está conectado');
+      const antes = s.woo;
+      store.setSetting(t, 'woo', { ...antes, ...limpio({ enviar_stock: b.stock === undefined ? undefined : !!b.stock, enviar_precio: b.precio === undefined ? undefined : !!b.precio, lista, recargo }) });
+      const ahora = store.getSettings(t).woo;
+      // Si cambió algo del precio, se manda ahora (solo lo que cambió)
+      if (ahora.enviar_precio && (!antes.enviar_precio || antes.lista !== ahora.lista || Number(antes.recargo || 0) !== Number(ahora.recargo || 0))) {
+        const woo = require('./woo');
+        woo.exclusivo(t, () => woo.enviarPrecios(t)).catch((e) => console.error('[woo precios]', e.message));
+      }
+      if (ahora.enviar_stock && !antes.enviar_stock) require('./woo').programarEnvioStock(t);
+    } else if (req.params.canal === 'mercadolibre') {
+      if (!s.ml?.access_token) throw new Error('Mercado Libre no está conectado');
+      store.setSetting(t, 'ml', { ...s.ml, ...limpio({ lista, recargo }) });
+    } else if (req.params.canal === 'ecommerce') {
+      if (lista !== undefined) store.setSetting(t, 'tienda', { ...(s.tienda || {}), lista });
+    } else throw new Error('Canal desconocido');
+    store.logEvent(t, req.user.id, 'integracion', `Integración ${req.params.canal}: ${JSON.stringify(limpio({ stock: b.stock, precio: b.precio, lista, recargo }))}`);
+    res.json({ ok: true, data: resumen(t) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
 
 module.exports = { integrar: { publicRouter, privateRouter }, pedidoDesdeWoo };

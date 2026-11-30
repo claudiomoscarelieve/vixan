@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.14.0 — 30/11/2026
+**Nueva pantalla de Integraciones**:
+- Indicadores arriba (cuentas conectadas, para revisar, sin conectar, canales sin usar), lista de canales a la izquierda y, a la derecha, las cuentas del canal elegido con publicaciones o productos, ventas de 7 días, última sincronización, errores y estado.
+- Cada cuenta tiene interruptores de **Stock** y **Precio**, y elige **Lista** de precios y **Recargo** %. Se guarda al cambiar.
+- **WooCommerce ahora puede recibir precios**: lista elegida + recargo, como precio normal, solo los que cambian. Corre con la sincronización automática y al activar o cambiar la lista o el recargo.
+- Mercado Libre guarda lista y recargo (el envío de stock y precio llega cuando se complete esa integración). Ecommerce aparece como canal con su estado de publicación.
+- La configuración de WooCommerce y las herramientas de Mercado Libre siguen disponibles en el desplegable de cada canal.
+
 ## 1.13.0 + Vixan Tienda 0.6.3 — 30/11/2026
 - **Ojo en los campos de contraseña**: todos los campos de contraseña de Vixan y de la tienda tienen un botón para ver lo escrito. En las claves ya guardadas (correo, FTP de la tienda, Access Token de Mercado Pago, claves de WooCommerce) el ojo trae la clave guardada; solo para administradores y queda registrado en eventos. Los campos de contraseña nuevos lo reciben solos.
 - **Vixan Market pasa a llamarse Ecommerce**: menú, textos, emails y guías. Los pedidos de la tienda se guardan con plataforma "Ecommerce" y los anteriores se renombraron solos al actualizar.

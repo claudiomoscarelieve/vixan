@@ -312,25 +312,109 @@ async function renderCuentaCorriente(el) {
     footer: totalFoot(['total', 'costoLog', 'costoPct']) });
 }
 // ═════════════ Integraciones ═════════════
-async function renderIntegraciones(el) {
-  const est = await VG.get('/api/integraciones/estado');
-  const canales = await VG.get('/api/r/integraciones');
-  const card = (n, icon, body) => `<div class="card"><h3>${icon} ${n}</h3>${body}</div>`;
-  el.innerHTML = `<div class="grid g4" style="margin-bottom:14px">${VG.kpi({ label: 'Cuentas conectadas', value: canales.filter((c) => c.estado === 'Conectada').length })}${VG.kpi({ label: 'Para revisar', value: canales.filter((c) => c.estado === 'Para revisar').length, tone: 'warn' })}${VG.kpi({ label: 'Sin conectar', value: canales.filter((c) => c.estado === 'Sin conectar').length, tone: 'err' })}${VG.kpi({ label: 'Canales disponibles', value: 5, tone: 'info' })}</div>
-  <div class="grid g2">
-    ${card('Mercado Libre', '🟡', `<p class="muted">Conectá tu cuenta con OAuth. Las ventas entran solas por notificación (orders_v2) con tipo de envío Flex / Colecta / Full.</p>
-      <div>Estado: ${est.ml.conectado ? badge('Conectada: ' + (est.ml.nickname || ''), 'ok') : badge('Sin conectar', 'err')}</div>
-      <div class="small muted" style="margin:8px 0">URL de notificaciones para tu app de ML: <code class="k">${esc(est.mlNotificaciones)}</code></div>
-      <div class="toolbar"><button class="btn primary" data-ml>Conectar cuenta</button><input data-mlid placeholder="ID de orden" style="padding:7px;border:1px solid var(--border);border-radius:8px"><button class="btn" data-mlimp>Importar venta</button></div>
-      ${est.ml.appConfigurada ? '' : '<div class="note warn">El servidor no tiene ML_CLIENT_ID / ML_CLIENT_SECRET. Creá la app en developers.mercadolibre.com.ar y cargalos (ver README).</div>'}`)}
-    ${card('WooCommerce', '🟣', `<div data-woo>Cargando…</div>`)}
-    ${['Tienda Nube', 'Shopify', 'VTEX'].map((n) => card(n, '🔌', `<p class="muted">Conector en el mismo formato que WooCommerce: webhook de pedidos + API. Se habilita por cliente.</p>${tb((canales.find((c) => c.canal === n) || {}).estado || 'Sin conectar')}`)).join('')}
-  </div><h3 style="margin:18px 0 8px">Cuentas por canal</h3><div data-t></div>`;
-  VG.crud(el.querySelector('[data-t]'), { entity: 'integraciones', columns: [{ k: 'canal', label: 'Canal' }, { k: 'cuenta', label: 'Cuenta' }, { k: 'estado', label: 'Estado', fmt: tb }, { k: 'ultima_sync', label: 'Última sincronización', fmt: datetime }], form: [{ k: 'canal', label: 'Canal', type: 'select', options: PLATS }, { k: 'cuenta', label: 'Cuenta' }, { k: 'estado', label: 'Estado', type: 'select', options: ['Conectada', 'Para revisar', 'Sin conectar'] }], newLabel: '+ Conectar cuenta' });
-  const q = (s) => el.querySelector(s);
-  q('[data-ml]').onclick = async () => { try { const r = await VG.post('/api/integraciones/ml/conectar'); location.href = r.url; } catch (e) { VG.toast(e.message, true); } };
-  q('[data-mlimp]').onclick = async () => { try { await VG.post('/api/integraciones/ml/importar', { orderId: q('[data-mlid]').value }); VG.toast('Venta importada'); } catch (e) { VG.toast(e.message, true); } };
-  renderWoo(el.querySelector('[data-woo]'), est.woo.webhookUrl);
+// Canales a la izquierda; a la derecha, las cuentas del canal elegido con su actividad y qué sincronizan.
+const INTEG_ICON = {
+  mercadolibre: ['ML', '#FFE600', '#2d3277'], woocommerce: ['Woo', '#7f54b3', '#fff'], ecommerce: ['🛍️', '#d3f4f0', '#0F253C'],
+  tiendanube: ['TN', '#2c3357', '#fff'], shopify: ['S', '#95bf47', '#fff'], vtex: ['V', '#f71963', '#fff'],
+};
+const integIcono = (id, tam = 40) => { const [t, bg, fg] = INTEG_ICON[id] || ['•', '#e2e8f0', '#334155']; return `<span class="integ-ico" style="width:${tam}px;height:${tam}px;background:${bg};color:${fg};font-size:${Math.round(tam * (t.length > 2 ? 0.3 : 0.38))}px">${t}</span>`; };
+let integCanal = 'mercadolibre';
+
+async function renderIntegraciones(el, canalElegido) {
+  const d = await VG.get('/api/integraciones/resumen');
+  if (canalElegido) integCanal = canalElegido;
+  if (!d.canales.some((c) => c.id === integCanal)) integCanal = d.canales[0].id;
+  const todas = d.canales.flatMap((c) => c.cuentas.map((x) => ({ ...x, canal: c })));
+  const conectadas = todas.filter((x) => x.estado === 'Conectada').length;
+  const revisar = todas.filter((x) => x.estado !== 'Conectada' || x.errores).length;
+  const sinConectar = d.canales.filter((c) => c.disponible && !c.cuentas.length).length;
+  const sinUsar = d.canales.filter((c) => !c.cuentas.length).length;
+  const estadoCanal = (c) => (c.cuentas.length ? `<span class="ok-txt">${c.cuentas.filter((x) => x.estado === 'Conectada').length} de ${c.cuentas.length} conectada${c.cuentas.length > 1 ? 's' : ''}</span>` : c.disponible ? 'Sin conectar' : 'Próximamente');
+  const c = d.canales.find((x) => x.id === integCanal);
+  const fecha = (f) => { if (!f) return '—'; const x = new Date(f); const d2 = (n) => String(n).padStart(2, '0'); return `${d2(x.getDate())}/${d2(x.getMonth() + 1)} ${d2(x.getHours())}:${d2(x.getMinutes())}`; };
+  const iniciales = (n) => String(n || '?').replace(/^https?:\/\//, '').split(/[\s.-]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+  const opcionesLista = (sel) => d.listas.map((l) => `<option value="${esc(l.id)}"${String(sel) === String(l.id) ? ' selected' : ''}>${esc(l.nombre)}</option>`).join('');
+  const interruptor = (k, on, editable, label) => `<label class="integ-sw${editable ? '' : ' off'}" title="${editable ? '' : 'No disponible para este canal todavía'}"><input type="checkbox" data-k="${k}"${on ? ' checked' : ''}${editable ? '' : ' disabled'}><span class="pista"></span>${label}</label>`;
+  const filaCuenta = (x) => `<div class="integ-cuenta" data-cuenta="${esc(x.id)}">
+    <div class="integ-fila">
+      <div class="integ-quien"><span class="integ-avatar">${esc(iniciales(x.nombre))}</span><div><div><b>${esc(x.nombre)}</b>${x.principal ? ' <span class="integ-principal">Principal</span>' : ''}</div>${x.detalle ? `<code class="k small">${esc(x.detalle)}</code>` : ''}</div></div>
+      <div class="integ-act">
+        <div><b>${VG.n(x.publicaciones)}</b>${x.pausadas ? ` <span class="warn-txt">· ${VG.n(x.pausadas)} paus.</span>` : ''}<small>${c.id === 'woocommerce' ? 'Vinculados' : c.id === 'ecommerce' ? 'Publicados' : 'Publicaciones'}</small></div>
+        <div><b>${VG.n(x.ventas7d)}</b><small>Ventas 7 días</small></div>
+        <div><b>${fecha(x.sync)}</b>${x.errores ? ` <span class="warn-txt" title="${esc(x.errorTexto || '')}">· ${VG.n(x.errores)} err</span>` : ''}<small>Sincronización</small></div>
+      </div>
+      <div class="integ-estado"><span class="integ-pill ${x.estado === 'Conectada' ? 'ok' : 'warn'}">● ${esc(x.estado)}</span></div>
+    </div>
+    <div class="integ-ajustes">
+      ${interruptor('stock', x.stock.on, x.stock.editable, 'Stock')}${interruptor('precio', x.precio.on, x.precio.editable, 'Precio')}
+      <label class="integ-campo">Lista<select data-k="lista"${x.listaEditable ? '' : ' disabled'}>${opcionesLista(x.lista)}</select></label>
+      ${x.sinRecargo ? '' : `<label class="integ-campo">Recargo<input data-k="recargo" type="number" step="0.01" value="${Number(x.recargo || 0).toFixed(2)}" style="width:90px"> %</label>`}
+      <span class="integ-hoy">Hoy: ${esc(x.listaNombre)}${x.recargo ? ` ${x.recargo > 0 ? '+' : ''}${Number(x.recargo)}%` : ''}</span>
+    </div>
+    ${x.errorTexto ? `<div class="note warn small" style="margin:8px 0 0">${esc(x.errorTexto)}</div>` : ''}
+    ${x.nota ? `<div class="small muted" style="margin-top:8px">${esc(x.nota)}</div>` : ''}
+  </div>`;
+
+  el.innerHTML = `<div class="grid g4" style="margin-bottom:14px">
+      ${VG.kpi({ label: 'Cuentas conectadas', value: `${conectadas} <small class="muted" style="font-size:14px;font-weight:500">de ${todas.length}</small>` })}
+      ${VG.kpi({ label: 'Para revisar', value: `${revisar} <small class="muted" style="font-size:14px;font-weight:500">${revisar ? (revisar === 1 ? 'cuenta' : 'cuentas') : 'nada pendiente'}</small>`, tone: revisar ? 'warn' : '' })}
+      ${VG.kpi({ label: 'Sin conectar', value: `${sinConectar} <small class="muted" style="font-size:14px;font-weight:500">${sinConectar ? 'canales listos para conectar' : 'todas conectadas'}</small>` })}
+      ${VG.kpi({ label: 'Canales sin usar', value: `${sinUsar} <small class="muted" style="font-size:14px;font-weight:500">${sinUsar === 1 ? 'canal' : 'canales'}</small>` })}
+    </div>
+    <div class="integ">
+      <div class="integ-canales">${d.canales.map((x) => `<button class="integ-canal${x.id === integCanal ? ' activo' : ''}" data-canal="${x.id}">${integIcono(x.id, 36)}<span><b>${esc(x.nombre)}</b><small>${estadoCanal(x)}</small></span></button>`).join('')}</div>
+      <div class="integ-panel">
+        <div class="card integ-cab">${integIcono(c.id, 52)}<div style="flex:1;min-width:0"><h2>${esc(c.nombre)}</h2><div class="muted">${esc(c.descripcion)}</div></div>
+          ${c.disponible ? `<button class="btn primary" data-conectar>${c.id === 'ecommerce' ? 'Ir a Mi tienda' : '+ Conectar cuenta'}</button>` : ''}<button class="btn" data-actualizar title="Actualizar" aria-label="Actualizar">↻</button></div>
+        <div class="card integ-tabla">
+          <div class="integ-enc"><span>Cuenta</span><span>Actividad</span><span>Estado</span></div>
+          ${c.cuentas.length ? c.cuentas.map(filaCuenta).join('') : `<div class="empty" style="padding:28px">${c.disponible ? `Todavía no conectaste ${esc(c.nombre)}.` : `${esc(c.nombre)} todavía no tiene conector en Vixan.`}</div>`}
+        </div>
+        <div data-extra></div>
+      </div>
+    </div>
+    <details class="card integ-listas"><summary><b>Qué lista de precios usa cada cuenta</b></summary>
+      <table class="t" style="margin-top:10px"><thead><tr><th>Canal</th><th>Cuenta</th><th>Lista</th><th class="num">Recargo</th><th>Envía precio</th><th>Envía stock</th></tr></thead><tbody>
+      ${todas.map((x) => `<tr><td>${esc(x.canal.nombre)}</td><td>${esc(x.nombre)}</td><td>${esc(x.listaNombre)}</td><td class="num">${x.sinRecargo ? '—' : `${Number(x.recargo || 0).toFixed(2)} %`}</td><td>${x.precio.on ? 'Sí' : 'No'}</td><td>${x.stock.on ? 'Sí' : 'No'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No hay cuentas conectadas.</td></tr>'}
+      </tbody></table></details>
+    <p class="small muted" style="margin-top:10px">Las ventas de todas las cuentas entran como pedidos de esta cuenta de Vixan, y el stock y los precios salen del Catálogo. Por ahora se puede conectar una cuenta por canal.</p>`;
+
+  const q = (x) => el.querySelector(x);
+  el.querySelectorAll('[data-canal]').forEach((b) => b.onclick = () => renderIntegraciones(el, b.dataset.canal));
+  q('[data-actualizar]').onclick = () => renderIntegraciones(el);
+  // Guardar ajustes de una cuenta
+  el.querySelectorAll('[data-cuenta]').forEach((fila) => {
+    fila.querySelectorAll('[data-k]').forEach((inp) => inp.addEventListener('change', async () => {
+      const k = inp.dataset.k; const v = inp.type === 'checkbox' ? inp.checked : inp.value;
+      try {
+        await VG.put(`/api/integraciones/cuenta/${c.id}`, { [k]: v });
+        VG.toast(k === 'precio' && v ? 'Listo: los precios se envían ahora y cada vez que cambien' : 'Integración actualizada');
+        renderIntegraciones(el);
+      } catch (e) { VG.toast(e.message, true); if (inp.type === 'checkbox') inp.checked = !v; }
+    }));
+  });
+  // Detalle propio de cada canal (configuración, sincronizaciones manuales)
+  const extra = q('[data-extra]');
+  if (c.id === 'mercadolibre') {
+    extra.innerHTML = `<details class="card" style="margin-top:12px"${c.cuentas.length ? '' : ' open'}><summary><b>Conexión y herramientas</b></summary>
+      <p class="muted">Conectá tu cuenta con Mercado Libre: las ventas entran solas por notificación con tipo de envío Flex, Colecta o Full.</p>
+      <div class="small muted" style="margin:8px 0">Dirección de notificaciones para tu aplicación de Mercado Libre: <code class="k">${esc(d.mlNotificaciones)}</code></div>
+      <div class="toolbar"><input data-mlid placeholder="ID de orden" style="padding:7px;border:1px solid var(--border);border-radius:8px"><button class="btn" data-mlimp>Importar venta</button></div>
+      ${d.mlAppConfigurada ? '' : '<div class="note warn">El servidor no tiene ML_CLIENT_ID / ML_CLIENT_SECRET. Creá la aplicación en developers.mercadolibre.com.ar y cargalos (ver la guía del dueño).</div>'}</details>`;
+    extra.querySelector('[data-mlimp]').onclick = async () => { try { await VG.post('/api/integraciones/ml/importar', { orderId: extra.querySelector('[data-mlid]').value }); VG.toast('Venta importada'); } catch (e) { VG.toast(e.message, true); } };
+  }
+  if (c.id === 'woocommerce') {
+    const est = await VG.get('/api/integraciones/estado');
+    extra.innerHTML = `<details class="card" style="margin-top:12px"${c.cuentas.length ? '' : ' open'} data-woo-det><summary><b>Conexión y sincronización</b></summary><div data-woo style="margin-top:10px">Cargando…</div></details>`;
+    renderWoo(extra.querySelector('[data-woo]'), est.woo.webhookUrl);
+  }
+  const conectar = q('[data-conectar]');
+  if (conectar) conectar.onclick = async () => {
+    if (c.id === 'ecommerce') { location.hash = '#mi-tienda'; return; }
+    if (c.cuentas.length >= c.maxCuentas) return VG.toast(`Por ahora Vixan admite una cuenta de ${c.nombre} por cliente.`, true);
+    if (c.id === 'mercadolibre') { try { const r = await VG.post('/api/integraciones/ml/conectar'); location.href = r.url; } catch (e) { VG.toast(e.message, true); } return; }
+    if (c.id === 'woocommerce') { const det = extra.querySelector('[data-woo-det]'); det.open = true; det.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  };
 }
 
 

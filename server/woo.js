@@ -2,6 +2,7 @@
 //  · Importa productos (y variantes) por SKU, sin duplicar.
 //  · Trae TODOS los pedidos (paginado) y después solo los nuevos.
 //  · Envía el stock disponible de Vixan a WooCommerce (solo lo que cambió).
+//  · Envía el precio de la lista elegida + recargo, si la cuenta lo tiene activado (solo lo que cambió).
 //  · Corre sola cada N minutos para cada cliente que la tenga activada.
 const store = require('./db');
 
@@ -180,6 +181,48 @@ async function enviarStock(t, { forzar = false } = {}) {
   return { enviados, errores };
 }
 
+// Envía a WooCommerce el precio de cada producto vinculado: lista elegida (o precio general) + recargo %
+function precioParaWoo(t, p, ctx, cfg) {
+  const { precioEnLista } = require('./catalogo');
+  const base = precioEnLista(p, cfg.lista || 'general', ctx);
+  if (!base || base <= 0) return null;
+  return Math.round(base * (1 + num(cfg.recargo) / 100) * 100) / 100;
+}
+async function enviarPrecios(t, { forzar = false } = {}) {
+  const cfg = cfgDe(t);
+  if (!cfg.enviar_precio && !forzar) return { enviados: 0, desactivado: true };
+  const ctx = require('./catalogo').contexto(t);
+  const porId = new Map(ctx.productos.map((p) => [Number(p.id), p]));
+  const cambios = [];
+  for (const p of store.list(t, 'productos')) {
+    if (!p.woo_id) continue;
+    const precio = precioParaWoo(t, porId.get(Number(p.id)) || p, ctx, cfg);
+    if (precio == null) continue;
+    if (forzar || num(p.woo_precio_enviado) !== precio) cambios.push({ p, precio });
+  }
+  const grupos = {};
+  for (const c of cambios) (grupos[c.p.woo_parent_id || 'p'] ||= []).push(c);
+  let enviados = 0; const errores = [];
+  for (const [g, lista] of Object.entries(grupos)) {
+    for (let i = 0; i < lista.length; i += 100) {
+      const lote = lista.slice(i, i + 100);
+      const path = g === 'p' ? 'products/batch' : `products/${g}/variations/batch`;
+      try {
+        const { data } = await wooFetch(cfg, path, { method: 'POST', body: { update: lote.map(({ p, precio }) => ({ id: p.woo_id, regular_price: precio.toFixed(2) })) } });
+        const fallidos = new Set((data.update || []).filter((x) => x.error).map((x) => x.id));
+        for (const { p, precio } of lote) {
+          if (fallidos.has(p.woo_id)) { errores.push(p.sku); continue; }
+          store.update(t, 'productos', p.id, { woo_precio_enviado: precio, woo_precio_at: new Date().toISOString() });
+          enviados++;
+        }
+      } catch (e) { errores.push(e.message); if (/permiso de escritura|claves/.test(e.message)) break; }
+    }
+  }
+  guardar(t, { ultimo_envio_precio: new Date().toISOString(), ultimo_error_precio: errores.length ? errores.slice(0, 5).join(' · ') : null });
+  if (enviados || errores.length) store.logEvent(t, null, 'woo.precios', { enviados, errores: errores.slice(0, 5) });
+  return { enviados, errores };
+}
+
 // Después de cualquier cambio de stock, espera unos segundos y manda lo que cambió
 const pendientes = new Map();
 function programarEnvioStock(t) {
@@ -201,8 +244,9 @@ async function sincronizarCliente(t) {
   try {
     const pedidos = await sincronizarPedidos(t);
     const stock = await enviarStock(t);
+    const precios = await enviarPrecios(t);
     guardar(t, { ultimo_error: null });
-    return { pedidos, stock };
+    return { pedidos, stock, precios };
   } catch (e) {
     guardar(t, { ultimo_error: e.message, ultimo_error_at: new Date().toISOString() });
     throw e;
@@ -213,9 +257,12 @@ function iniciarAuto() {
   const tick = async () => {
     const filas = store.db.prepare("SELECT s.tenant_id FROM settings s JOIN tenants t ON t.id=s.tenant_id WHERE s.key='woo' AND t.activo=1 AND json_extract(s.value,'$.auto')=1").all();
     for (const { tenant_id } of filas) await sincronizarCliente(tenant_id).catch(() => {});
+    // Cuentas que envían precios pero no traen pedidos solos: igual se mantienen los precios al día
+    const soloPrecios = store.db.prepare("SELECT s.tenant_id FROM settings s JOIN tenants t ON t.id=s.tenant_id WHERE s.key='woo' AND t.activo=1 AND json_extract(s.value,'$.enviar_precio')=1 AND COALESCE(json_extract(s.value,'$.auto'),0)=0").all();
+    for (const { tenant_id } of soloPrecios) await exclusivo(tenant_id, () => enviarPrecios(tenant_id)).catch(() => {});
   };
   setInterval(tick, minutos * 60000).unref();
   setTimeout(tick, 15000).unref();
 }
 
-module.exports = { exclusivo, detectarCamposCheckout, importarClientes, importarProductos, sincronizarPedidos, enviarStock, programarEnvioStock, sincronizarCliente, iniciarAuto, cfgDe };
+module.exports = { exclusivo, detectarCamposCheckout, importarClientes, importarProductos, sincronizarPedidos, enviarStock, enviarPrecios, precioParaWoo, programarEnvioStock, sincronizarCliente, iniciarAuto, cfgDe };
