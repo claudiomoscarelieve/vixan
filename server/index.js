@@ -207,6 +207,11 @@ app.post('/api/r/:entity', checkEntity, wrap((req) => {
   return r;
 }));
 app.put('/api/r/:entity/:id', checkEntity, bloquearFiscal, wrap((req, res) => {
+  // fecha del cobro: la usa Contabilidad → Cobros del período
+  if (req.params.entity === 'pedidos' && req.body && /^pagado$/i.test(req.body.pago || '') && !req.body.fecha_pago) {
+    const ant = store.get(req.tenantId, 'pedidos', req.params.id);
+    if (ant && !/^pagado$/i.test(ant.pago || '')) req.body.fecha_pago = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  }
   const r = store.update(req.tenantId, req.params.entity, req.params.id, req.body || {});
   if (!r) return res.status(404).json({ ok: false, error: 'No existe' });
   store.logEvent(req.tenantId, req.user.id, `${req.params.entity}.editar`, { id: r.id });

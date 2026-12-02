@@ -33,7 +33,7 @@ function asientosVentas(t, desde, hasta) {
     const iva = r2(r.alicuotas.reduce((a, g) => a + g.iva, 0));
     const neto = r2(r.total - iva - n0(r.imp_internos) - n0(r.percep_iva)); // todo lo que no es impuesto va a ventas
     const L = [{ cuenta: C.deudores, debe: r.total }, { cuenta: C.iva_debito, haber: iva }, { cuenta: C.ventas, haber: neto }, { cuenta: C.imp_internos, haber: r.imp_internos }, { cuenta: C.percep_iva_ventas || '2.1.1.02.005', haber: n0(r.percep_iva) }];
-    return { fecha: r.fecha, tipo: r.arca_id ? 'Venta por fuera de Vixan (ARCA)' : 'Venta', concepto: `${r.comprobante} · ${r.nombre}`, referencia: r.pedido || r.cae, lineas: r.signo < 0 ? invertir(L) : L };
+    return { clave: `v:${r.factura_id ? `f${r.factura_id}` : `a${r.arca_id}`}`, fiscal: 'blanco', fecha: r.fecha, tipo: r.arca_id ? 'Venta por fuera de Vixan (ARCA)' : 'Venta', concepto: `${r.comprobante} · ${r.nombre}`, referencia: r.pedido || r.cae, lineas: r.signo < 0 ? invertir(L) : L };
   });
 }
 function asientosCompras(t, desde, hasta) {
@@ -43,34 +43,68 @@ function asientosCompras(t, desde, hasta) {
     const neto = r2(r.total - r.iva_computable - r.percep_iva - r.percep_iibb); // lo que no es crédito fiscal va al costo o al gasto
     const cuenta = r.orden_id ? C.mercaderias : (r.cuenta || C.gastos_arca);
     const L = [{ cuenta, debe: neto }, { cuenta: C.iva_credito, debe: r.iva_computable }, { cuenta: C.percep_iva, debe: r.percep_iva }, { cuenta: C.percep_iibb, debe: r.percep_iibb }, { cuenta: C.proveedores, haber: r.total }];
-    return { fecha: r.fecha, tipo: r.orden_id ? 'Compra (orden)' : 'Gasto o compra (ARCA)', concepto: `${r.comprobante} · ${r.nombre}`, referencia: r.doc_nro, sugerida: !r.orden_id && !r.cuenta, lineas: r.signo < 0 ? invertir(L) : L };
+    return { clave: `c:${r.orden_id ? `o${r.orden_id}` : `a${r.arca_id}`}`, fiscal: 'blanco', fecha: r.fecha, tipo: r.orden_id ? 'Compra (orden)' : 'Gasto o compra (ARCA)', concepto: `${r.comprobante} · ${r.nombre}`, referencia: r.doc_nro, sugerida: !r.orden_id && !r.cuenta, lineas: r.signo < 0 ? invertir(L) : L };
   });
+}
+// Un gasto que es el pago de una factura que ya está en el Libro IVA Compras no se cuenta dos veces:
+// con la categoría "Pagos a proveedores", o solo si hay una factura del mismo mes por el mismo total.
+function facturasDeCompra(t, desde, hasta) {
+  const m = new Map();
+  try { for (const r of base.comprasLibro(t, { desde, hasta }).filas) { if (r.signo < 0) continue; const k = `${mesDe(r.fecha)}|${r2(r.total).toFixed(2)}`; m.set(k, (m.get(k) || 0) + 1); } } catch { /* sin libro */ }
+  return m;
 }
 function asientosCaja(t, desde, hasta) {
   const C = base.imputacionDe(t).conceptos;
   const out = [];
+  const facturas = facturasDeCompra(t, desde ? `${mesDe(desde)}-01` : undefined, hasta ? finDeMes(mesDe(hasta)) : undefined);
   for (const m of store.list(t, 'caja_movimientos')) {
     if (!enRango(m.fecha, desde, hasta) || !n0(m.monto)) continue;
     const monto = Math.abs(n0(m.monto));
     const md = medio(t, m.metodo);
     const ref = m.concepto || m.categoria || '';
+    const comun = { clave: `m:${m.id}`, fiscal: m.fiscal === 'por fuera' ? 'por fuera' : 'blanco', fecha: dia(m.fecha) };
     if (m.tipo === 'Gasto' || (n0(m.monto) < 0 && !['Retiro de socio', 'Préstamo', 'Transferencia'].includes(m.tipo))) {
-      const aProv = /proveedor/i.test(`${m.categoria} ${m.origen}`);
+      let aProv = /proveedor/i.test(`${m.categoria} ${m.origen}`);
+      let reconocido = false;
+      const k = `${mesDe(m.fecha)}|${r2(monto).toFixed(2)}`;
+      if (!aProv && facturas.get(k)) { aProv = true; reconocido = true; facturas.set(k, facturas.get(k) - 1); }
       const g = aProv ? { cuenta: C.proveedores, sugerida: false } : cuentaGasto(t, m.categoria);
-      out.push({ fecha: dia(m.fecha), tipo: aProv ? 'Pago a proveedor' : 'Gasto (Flujo de caja)', concepto: ref, referencia: m.categoria || '', sugerida: g.sugerida, categoria: m.categoria || '', lineas: [{ cuenta: g.cuenta, debe: monto }, { cuenta: md, haber: monto }] });
-    } else if (m.tipo === 'Aporte de socio') out.push({ fecha: dia(m.fecha), tipo: 'Aporte de socio', concepto: ref, lineas: [{ cuenta: md, debe: monto }, { cuenta: C.aportes, haber: monto }] });
-    else if (m.tipo === 'Retiro de socio') out.push({ fecha: dia(m.fecha), tipo: 'Retiro de socio', concepto: ref, lineas: [{ cuenta: C.retiros, debe: monto }, { cuenta: md, haber: monto }] });
-    else if (m.tipo === 'Ingreso') { const g = base.imputacionDe(t).categorias[m.categoria]; out.push({ fecha: dia(m.fecha), tipo: 'Ingreso (Flujo de caja)', concepto: ref, lineas: [{ cuenta: md, debe: monto }, { cuenta: g || C.otros_ingresos, haber: monto }] }); }
+      out.push({ ...comun, tipo: aProv ? 'Pago a proveedor' : 'Gasto (Flujo de caja)', concepto: ref, referencia: reconocido ? 'pago de una factura del Libro IVA Compras (mismo mes y total)' : (m.categoria || ''), sugerida: g.sugerida, categoria: m.categoria || '', lineas: [{ cuenta: g.cuenta, debe: monto }, { cuenta: md, haber: monto }] });
+    } else if (m.tipo === 'Aporte de socio') out.push({ ...comun, tipo: 'Aporte de socio', concepto: ref, lineas: [{ cuenta: md, debe: monto }, { cuenta: C.aportes, haber: monto }] });
+    else if (m.tipo === 'Retiro de socio') out.push({ ...comun, tipo: 'Retiro de socio', concepto: ref, lineas: [{ cuenta: C.retiros, debe: monto }, { cuenta: md, haber: monto }] });
+    else if (m.tipo === 'Ingreso') { const g = base.imputacionDe(t).categorias[m.categoria]; out.push({ ...comun, tipo: 'Ingreso (Flujo de caja)', concepto: ref, lineas: [{ cuenta: md, debe: monto }, { cuenta: g || C.otros_ingresos, haber: monto }] }); }
   }
   return out;
 }
+
+// ════════════════ Cobros de ventas ════════════════
+// Un cobro entra al diario sólo si tiene contra cuenta: la elegida en "Cobros del período" o la de su tienda
+// (Bancos → Cobros de tienda). Mercado Libre no: lo cobra Mercado Pago.
+const esML = (p) => /mercado ?libre/i.test(p.plataforma || '');
+function cobrosTienda(t) { const c = store.getSettings(t).cobros_tienda || {}; return { activo: !!c.activo, cuentas: c.cuentas || {} }; }
+function cobrosPeriodo(t, { desde, hasta } = {}) {
+  const asign = new Map(store.list(t, 'cobros_contables').map((c) => [String(c.pedido_id), c]));
+  const ct = cobrosTienda(t);
+  return store.list(t, 'pedidos').filter((p) => String(p.pago || '').toLowerCase() === 'pagado' && p.estado !== 'cancelado' && !esML(p) && enRango(p.fecha_pago || p.fecha, desde, hasta))
+    .map((p) => {
+      const a = asign.get(String(p.id));
+      const porTienda = ct.activo ? ct.cuentas[p.plataforma] || null : null;
+      return { pedido_id: p.id, numero: p.numero, fecha: dia(p.fecha_pago || p.fecha), cliente: p.cliente, plataforma: p.plataforma, metodo: p.metodo_pago || '', total: r2(n0(p.total)),
+        cuenta: a?.cuenta || porTienda, origen_cuenta: a?.cuenta ? 'elegida' : porTienda ? 'tienda' : null, asignacion_id: a?.id || null };
+    }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+function asientosCobros(t, desde, hasta) {
+  const C = base.imputacionDe(t).conceptos;
+  return cobrosPeriodo(t, { desde, hasta }).filter((c) => c.cuenta && c.total).map((c) => ({ clave: `p:${c.pedido_id}`, fiscal: 'blanco', fecha: c.fecha, tipo: 'Cobro', concepto: `Cobro de ${c.numero} · ${c.cliente}`, referencia: c.metodo,
+    lineas: [{ cuenta: c.cuenta, debe: c.total }, { cuenta: C.deudores, haber: c.total }] }));
+}
 function invertir(lineas) { return lineas.map((l) => ({ ...l, debe: l.haber || 0, haber: l.debe || 0 })); }
 function asientosManuales(t, desde, hasta) {
-  return store.list(t, 'asientos').filter((a) => enRango(a.fecha, desde, hasta)).map((a) => ({ fecha: dia(a.fecha), tipo: 'Manual', concepto: a.concepto, referencia: a.referencia || '', lineas: a.lineas, manual_id: a.id }));
+  return store.list(t, 'asientos').filter((a) => enRango(a.fecha, desde, hasta)).map((a) => ({ clave: `a:${a.id}`, fiscal: a.fiscal === 'por fuera' ? 'por fuera' : 'blanco', fecha: dia(a.fecha), tipo: 'Manual', concepto: a.concepto, referencia: a.referencia || '', lineas: a.lineas, manual_id: a.id }));
 }
 // Limpia, redondea y controla que cada asiento cuadre
 function normalizar(a, set) {
-  const lineas = a.lineas.map((l) => ({ cuenta: l.cuenta, detalle: l.detalle || '', debe: r2(l.debe || 0), haber: r2(l.haber || 0) })).filter((l) => l.debe || l.haber);
+  const lineas = a.lineas.map((l) => ({ cuenta: l.cuenta, detalle: l.detalle || '', debe: r2(l.debe || 0), haber: r2(l.haber || 0), ...(l.corregida ? { corregida: l.corregida } : {}) })).filter((l) => l.debe || l.haber);
   // negativos: pasan al otro lado
   for (const l of lineas) { if (l.debe < 0) { l.haber = r2(l.haber - l.debe); l.debe = 0; } if (l.haber < 0) { l.debe = r2(l.debe - l.haber); l.haber = 0; } }
   const d = r2(lineas.reduce((x, l) => x + l.debe, 0)), h = r2(lineas.reduce((x, l) => x + l.haber, 0));
@@ -81,27 +115,46 @@ function normalizar(a, set) {
   for (const l of lineas) if (!set.has(l.cuenta)) avisos.push(`La cuenta ${l.cuenta} no está en el plan`);
   return { ...a, lineas, debe: r2(lineas.reduce((x, l) => x + l.debe, 0)), haber: r2(lineas.reduce((x, l) => x + l.haber, 0)), avisos };
 }
-const ORDEN_TIPO = ['Bien de uso (alta)', 'Préstamo', 'Compra (orden)', 'Gasto o compra (ARCA)', 'Venta', 'Venta por fuera de Vixan (ARCA)', 'Cheque', 'Gasto (Flujo de caja)', 'Pago a proveedor', 'Ingreso (Flujo de caja)', 'Aporte de socio', 'Retiro de socio', 'Préstamo (cuota)', 'Bien de uso (baja)', 'Amortización', 'Manual'];
-function diario(t, { desde, hasta } = {}) {
+const ORDEN_TIPO = ['Bien de uso (alta)', 'Préstamo', 'Compra (orden)', 'Gasto o compra (ARCA)', 'Venta', 'Venta por fuera de Vixan (ARCA)', 'Cheque', 'Cobro', 'Gasto (Flujo de caja)', 'Pago a proveedor', 'Ingreso (Flujo de caja)', 'Aporte de socio', 'Retiro de socio', 'Préstamo (cuota)', 'Bien de uso (baja)', 'Amortización', 'Manual'];
+// Correcciones de cuenta por renglón ("Cambiar cuenta"): se guardan aparte y se aplican al armar el diario
+const claveDe = (a) => a.clave || `x:${a.tipo}|${a.fecha}|${a.concepto}|${a.referencia || ''}`;
+function aplicarCorrecciones(t, asientos) {
+  const cs = store.list(t, 'asiento_correcciones');
+  if (!cs.length) return;
+  const por = new Map(); for (const c of cs) { const k = c.clave; if (!por.has(k)) por.set(k, []); por.get(k).push(c); }
+  for (const a of asientos) {
+    const xs = por.get(a.clave); if (!xs) continue;
+    for (const c of xs) {
+      const l = a.lineas.find((x, i) => x.cuenta === c.cuenta_original && (c.linea === undefined || c.linea === null || i === Number(c.linea)) && !x.corregida) || a.lineas.find((x) => x.cuenta === c.cuenta_original && !x.corregida);
+      if (l) { l.corregida = { id: c.id, original: c.cuenta_original }; l.cuenta = c.cuenta_nueva; }
+    }
+  }
+}
+function diario(t, { desde, hasta, fiscal } = {}) {
   const h = hasta || hoyAR();
   const plan = base.planDe(t);
   const set = new Set(plan.cuentas.map((c) => c.codigo));
-  const todos = [
-    ...asientosVentas(t, desde, h), ...asientosCompras(t, desde, h), ...asientosCaja(t, desde, h),
+  const crudos = [
+    ...asientosVentas(t, desde, h), ...asientosCompras(t, desde, h), ...asientosCaja(t, desde, h), ...asientosCobros(t, desde, h),
     ...gestion.asientosCheques(t).filter((a) => enRango(a.fecha, desde, h)), ...gestion.asientosPrestamos(t).filter((a) => enRango(a.fecha, desde, h)),
     ...gestion.asientosBienes(t, h).filter((a) => enRango(a.fecha, desde, h)), ...asientosManuales(t, desde, h),
-  ].map((a) => normalizar(a, set)).filter((a) => a.lineas.length);
+  ].map((a) => ({ ...a, clave: claveDe(a), fiscal: a.fiscal || 'blanco', lineas: a.lineas.map((l) => ({ ...l })) }));
+  aplicarCorrecciones(t, crudos);
+  const porFiscal = { blanco: crudos.filter((a) => a.fiscal === 'blanco').length, 'por fuera': crudos.filter((a) => a.fiscal === 'por fuera').length };
+  const todos = crudos.filter((a) => !fiscal || a.fiscal === fiscal).map((a) => normalizar(a, set)).filter((a) => a.lineas.length);
   todos.sort((a, b) => a.fecha.localeCompare(b.fecha) || ORDEN_TIPO.indexOf(a.tipo) - ORDEN_TIPO.indexOf(b.tipo));
   todos.forEach((a, i) => { a.n = i + 1; });
   const porTipo = {};
   for (const a of todos) porTipo[a.tipo] = (porTipo[a.tipo] || 0) + 1;
   const sugeridas = todos.filter((a) => a.sugerida);
   return {
-    asientos: todos, por_tipo: porTipo, debe: r2(todos.reduce((x, a) => x + a.debe, 0)), haber: r2(todos.reduce((x, a) => x + a.haber, 0)),
+    asientos: todos, por_tipo: porTipo, por_fiscal: porFiscal, debe: r2(todos.reduce((x, a) => x + a.debe, 0)), haber: r2(todos.reduce((x, a) => x + a.haber, 0)),
     nombres: Object.fromEntries(plan.cuentas.map((c) => [c.codigo, c.nombre])), propio: plan.propio,
     avisos: [
       ...(sugeridas.length ? [`${sugeridas.length} asiento(s) usan una cuenta sugerida por el nombre del proveedor o de la categoría del gasto: confirmala o cambiala en Plan de cuentas → Imputación.`] : []),
       ...(todos.some((a) => a.avisos.length) ? [`${todos.filter((a) => a.avisos.length).length} asiento(s) con avisos (no cuadran o usan cuentas que no están en el plan).`] : []),
+      ...(() => { const sin = cobrosPeriodo(t, { desde, hasta: h }).filter((c) => !c.cuenta); return sin.length ? [`${sin.length} cobro(s) del período sin contra cuenta: no entran al diario. Elegila en "Cobros del período" o configurá las tiendas en Bancos → Cobros de tienda.`] : []; })(),
+      ...(() => { const r = todos.filter((a) => /mismo mes y total/.test(a.referencia || '')).length; return r ? [`${r} gasto(s) de Flujo de caja se reconocieron como pago de una factura de compra del mismo mes y total: van contra Proveedores, no como gasto.`] : []; })(),
     ],
   };
 }
@@ -122,12 +175,12 @@ function saldos(t, asientos) {
     return { codigo: c.codigo, nombre: c.nombre, rubro: base.esRubro(c.codigo), debe: x.debe, haber: x.haber, movimientos: x.n, saldo_deudor: s > 0 ? s : 0, saldo_acreedor: s < 0 ? -s : 0 };
   });
 }
-function mayor(t, { desde, hasta, cuenta } = {}) {
-  const d = diario(t, { desde, hasta });
+function mayor(t, { desde, hasta, cuenta, fiscal } = {}) {
+  const d = diario(t, { desde, hasta, fiscal });
   const filas = saldos(t, d.asientos);
-  if (!cuenta) return { filas, debe: d.debe, haber: d.haber, asientos: d.asientos.length, con_movimiento: filas.filter((f) => !f.rubro).length };
+  if (!cuenta) return { filas, por_fiscal: d.por_fiscal, debe: d.debe, haber: d.haber, asientos: d.asientos.length, con_movimiento: filas.filter((f) => !f.rubro).length };
   // Mayor de una cuenta: saldo anterior + movimientos con saldo acumulado
-  const antes = desde ? diario(t, { hasta: new Date(Date.parse(desde) - 86400000).toISOString().slice(0, 10) }) : null;
+  const antes = desde ? diario(t, { hasta: new Date(Date.parse(desde) - 86400000).toISOString().slice(0, 10), fiscal }) : null;
   const pref = (c) => (base.esRubro(cuenta) ? c.startsWith(cuenta.replace(/(\.0+)+$/, '')) : c === cuenta);
   let saldo = antes ? r2(antes.asientos.flatMap((a) => a.lineas).filter((l) => pref(l.cuenta)).reduce((x, l) => x + l.debe - l.haber, 0)) : 0;
   const inicial = saldo;
@@ -147,7 +200,7 @@ function balance(t, { hasta } = {}) {
   return {
     al: h, activo, pasivo, patrimonio: pn, resultado, cuadra: Math.abs(activo - (pasivo + pn + resultado)) < 0.05,
     detalle: { activo: grupo('1.', 1), pasivo: grupo('2.', -1), patrimonio: grupo('3.', -1), resultados: grupo('4.', -1) },
-    avisos: [...d.avisos, 'Asientos automáticos de ventas, compras (con lo de ARCA), gastos de Flujo de caja, cheques, préstamos y bienes de uso, más los asientos manuales. Los cobros de ventas, el costo de lo vendido y los sueldos todavía no entran solos: se cargan como asiento manual.'],
+    avisos: [...d.avisos, 'Asientos automáticos de ventas, compras (con lo de ARCA), gastos de Flujo de caja, cheques, préstamos y bienes de uso, más los asientos manuales. Los cobros entran si tienen contra cuenta (Cobros del período o Cobros de tienda). El costo de lo vendido y los sueldos todavía no entran solos: se cargan como asiento manual.'],
   };
 }
 
@@ -292,9 +345,19 @@ function resumen(t, { desde, hasta } = {}) {
     return { mes: m.mes, mes_txt: mesTxt(m.mes), facturado, ventas_sistema: sistema, iva: m.a_pagar ? m.a_pagar : -(m.favor_siguiente + m.libre_siguiente), creditos_iibb: r2(m.percep_iibb + m.ret_iibb), a_revisar: r2(pedidos.filter((p) => mesDe(p.fecha) === m.mes && !conFactura.has(Number(p.id))).reduce((a, p) => a + n0(p.total), 0)) };
   });
   return {
+    plata: (() => {
+      const ivaB = r2(compras.totales.iva_costo || 0);
+      const ganancias = r2(enPer.reduce((a, m) => a + (m.ganancias || 0), 0));
+      const favorIva = ult ? r2((ult.favor_siguiente || 0) + (ult.libre_siguiente || 0)) : 0;
+      return {
+        perdida: { total: ivaB, detalle: [{ titulo: 'IVA de facturas B, C o X de compras', monto: ivaB, explica: 'No se puede tomar como crédito fiscal: queda en el costo.' }, { titulo: 'Sobretasa de IIBB (SIRTAC) en provincias donde no estás inscripto', monto: null, explica: 'Sale de las retenciones de Mercado Pago: se completa cuando se conecte Mercado Pago.' }] },
+        parada: { total: r2(creditosIibb + ganancias + favorIva), detalle: [{ titulo: 'Créditos de IIBB (percepciones y retenciones)', monto: creditosIibb, explica: 'Vuelve si se descuenta en la DDJJ de IIBB / SIFERE.' }, { titulo: 'Retenciones de Ganancias / SUSS', monto: ganancias, explica: 'Vuelve en la DDJJ anual o mensual.' }, { titulo: 'Saldo de IVA a favor', monto: favorIva, explica: 'Se usa contra el IVA de los meses siguientes.' }] },
+      };
+    })(),
     kpis: { iva: ult ? (ult.a_pagar ? ult.a_pagar : -(ult.favor_siguiente + ult.libre_siguiente)) : 0, iva_mes: ult ? mesTxt(ult.mes) : '', creditos_iibb: creditosIibb, ventas_sin_factura: ventasSinFactura, datos_arca: arca.length ? `${[...new Set(arca.map((c) => mesDe(c.fecha)))].length} mes(es) cargados` : 'Sin cargar' },
     tareas, mes_por_mes: mesPorMes,
   };
 }
 
-module.exports = { diario, mayor, saldos, balance, posicion, archivosLID, zip, resumen, cuentaGasto };
+module.exports = {
+  cobrosPeriodo, cobrosTienda, diario, mayor, saldos, balance, posicion, archivosLID, zip, resumen, cuentaGasto };

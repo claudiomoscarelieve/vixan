@@ -4,6 +4,18 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.17.0 — 02/12/2026
+**Contabilidad completa como OnBox**:
+- **Menú nuevo**: grupo **Contabilidad** (Libro diario, Mayor y saldos, Balance, Bienes de uso, Libros de IVA con Resumen, Posición mensual, Libros IVA Compras y Ventas, Provincias y Tipos de impuesto, y Plan de cuentas) y grupo **Flujo de caja** (Caja y movimientos, Bancos, Cheques, Préstamos).
+- **Libro diario y mayor**: filtro **Ver: Todo / En blanco / Por fuera**; **Cambiar cuenta** de un renglón sólo en ese asiento (corrección guardada, marcada y que se puede deshacer); "Sólo con avisos"; exportación TXT en todas las pantallas.
+- **Cobros**: un cobro de pedido entra al diario cuando se le elige la contra cuenta (**Cobros del período**) o por **Cobros de tienda** (Bancos: a qué cuenta entra la plata de cada canal). Los pedidos guardan la fecha de cobro.
+- **Pagos de facturas de compra**: un gasto de Flujo de caja por el mismo total y mes que una factura del Libro IVA Compras se reconoce como pago a proveedor y no se cuenta dos veces.
+- **En blanco / por fuera** en los movimientos de Caja y en los asientos manuales; los bienes de uso por fuera no entran al diario.
+- **Balance "foto de hoy"**: caja (desde la apertura en Flujo de caja), cobros a rendir, clientes, mercadería a costo (avisa productos sin costo), cheques en cartera, bienes de uso; proveedores, préstamos y cheques emitidos; lo que todavía no está; resultado del período en blanco y por fuera. El balance contable sigue en un botón.
+- **Resumen de impuestos**: plata perdida (IVA de facturas B de compras; sobretasa de IIBB queda "sin dato" hasta conectar Mercado Pago) y plata parada (créditos de IIBB, Ganancias, saldo de IVA a favor).
+- **Bienes de uso**: dar de baja los tildados y lista de bienes anulados.
+- **Cheques**: tarjetas a cobrar y a pagar con vencidos, esta semana y este mes.
+
 ## 1.16.0 — 30/11/2026
 **Vixan se instala como app** en Android (y en la computadora con Chrome o Edge), sin Google Play:
 - Ícono de Vixan, pantalla completa sin barra del navegador, color de la marca y accesos directos a Pedidos, Catálogo, Inventario y Ecommerce al mantener apretado el ícono.

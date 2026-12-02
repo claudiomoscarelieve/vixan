@@ -313,26 +313,37 @@ Más información en el [manual de WSASS de ARCA](https://www.afip.gob.ar/ws/WSA
 
 ## Contabilidad
 
-**Finanzas → Contabilidad** arma los libros a partir de lo que ya está en Vixan: facturas, compras, Flujo de caja, cheques, préstamos y bienes de uso. Casi todas las pestañas tienen arriba el período (desde, hasta y los botones **‹ Mes / Este mes / Mes ›**) y se exportan a Excel o CSV. Revisá todo con tu contador antes de presentar una declaración jurada.
+El menú tiene dos grupos para esto, ordenados como en OnBox:
 
-**Lo primero: subir los datos de ARCA.** Cada mes, en ARCA → **Mis Comprobantes**, bajá **Emitidos** y **Recibidos** (CSV o Excel). Subilos en **Libro IVA Ventas** y **Libro IVA Compras** con el botón **Subir Mis Comprobantes**. Así entran las ventas que no pasaron por Vixan y las facturas de proveedores que no cargaste. Subir el mismo archivo dos veces no duplica nada.
+- **Contabilidad**: Libro diario, Mayor y saldos, Balance, Bienes de uso, Libros de IVA (Resumen, Posición mensual, Libro IVA Compras, Libro IVA Ventas, Provincias y Tipos de impuesto) y Plan de cuentas.
+- **Flujo de caja**: Caja y movimientos, Bancos, Cheques y Préstamos.
 
-| Pestaña | Qué muestra y qué se hace |
+Arman los libros a partir de lo que ya está en Vixan: facturas, compras, Flujo de caja, cobros, cheques, préstamos y bienes de uso. Casi todas las pantallas tienen arriba el período (desde, hasta y los botones **‹ Mes / Este mes / Mes ›**) y se exportan a Excel, CSV o TXT. Revisá todo con tu contador antes de presentar una declaración jurada.
+
+**Lo primero: subir los datos de ARCA.** Cada mes, en ARCA → **Mis Comprobantes**, bajá **Emitidos** y **Recibidos** (CSV o Excel). Subilos en **Libros de IVA → Libro IVA Ventas** y **Libro IVA Compras** con el botón **Subir Mis Comprobantes**. Así entran las ventas que no pasaron por Vixan y las facturas de proveedores que no cargaste. Subir el mismo archivo dos veces no duplica nada.
+
+| Pantalla | Qué muestra y qué se hace |
 | --- | --- |
-| Resumen | IVA del mes, créditos de IIBB, ventas sin factura y si están cargados los datos de ARCA. **Lo que hay que hacer** lista los pendientes. **Reporte para el contador** arma una hoja para imprimir o guardar como PDF |
-| Posición mensual | Mes por mes: débito, crédito, saldo técnico y de libre disponibilidad que pasan al mes siguiente, percepciones y retenciones, IVA a pagar, impuestos internos e Ingresos Brutos |
-| Libro IVA Compras | Las órdenes de compra con datos de factura y lo que sólo está en ARCA. Por defecto el IVA se computa sólo con factura A, M o despacho (se cambia en Tipos de impuesto) |
-| Libro IVA Ventas | Las facturas de Vixan y las que sólo están en ARCA, con numeración y faltantes. Las facturas de prueba (homologación) no entran |
-| Libro diario | Los asientos automáticos (ventas, compras, gastos, cheques, préstamos, bienes de uso) y los **asientos manuales** (sueldos, pago de impuestos, apertura, ajustes) |
-| Mayor y saldos | Sumas y saldos de cada cuenta. Tocá una cuenta para ver su mayor con saldo inicial y final |
-| Balance | Activo, pasivo, patrimonio y resultado a una fecha, y si la ecuación contable cuadra |
-| Bienes de uso | Alta de cada bien (con su cuenta propia en el plan), amortización anual o mensual, venta o baja |
-| Bancos | Subí el extracto del home banking; Vixan sugiere con qué coincide cada movimiento y concilia de una vez los de coincidencia alta |
-| Cheques | Recibidos (en cartera, depositados, endosados, cobrados, rechazados) y emitidos; vencimientos de la semana y del mes |
-| Préstamos | Simulación de cuotas (sistema francés o alemán, IVA sobre intereses, otros cargos), deuda de corto y largo plazo y pago de cada cuota |
-| Provincias | Ventas por provincia para Ingresos Brutos (Convenio Multilateral). Cargá la alícuota de cada provincia para ver el estimado |
+| Libro diario | Los asientos automáticos (ventas, compras, gastos, cobros, cheques, préstamos, bienes de uso) y los **asientos manuales** (sueldos, pago de impuestos, apertura, ajustes). **Ver** filtra En blanco o Por fuera. **Cambiar cuenta** corrige la cuenta de un renglón sólo en ese asiento (queda marcado y se puede deshacer). **Cobros del período**: un cobro entra al diario cuando le elegís dónde quedó la plata |
+| Mayor y saldos | Sumas y saldos de cada cuenta, también En blanco o Por fuera. Tocá una cuenta para ver su mayor con saldo inicial y final |
+| Balance | **Foto de hoy**: lo que el sistema sabe que tenés (caja, cobros a rendir, clientes que deben, mercadería a costo, cheques en cartera, bienes de uso) y debés (proveedores, préstamos, cheques emitidos), con de dónde sale cada número y lo que todavía falta. **Resultado del período en blanco y por fuera**. Con el botón **Balance contable** ves el armado con el libro diario |
+| Bienes de uso | Alta de cada bien (con su cuenta propia en el plan), amortización anual o mensual, venta o baja, y **dar de baja los tildados** de una vez. Los bienes por fuera no entran al diario |
+| Libros de IVA → Resumen | **Plata perdida** (IVA de facturas B de compras; la sobretasa de IIBB de Mercado Pago aparece cuando se conecte Mercado Pago) y **plata parada** (créditos de IIBB, retenciones de Ganancias, saldo de IVA a favor). IVA del mes, ventas sin factura, **Lo que hay que hacer** y **Reporte para el contador** |
+| Libros de IVA → Posición mensual | Mes por mes: débito, crédito, saldo técnico y de libre disponibilidad que pasan al mes siguiente, percepciones y retenciones, IVA a pagar, impuestos internos e Ingresos Brutos |
+| Libros de IVA → Libro IVA Compras | Las órdenes de compra con datos de factura y lo que sólo está en ARCA. Por defecto el IVA se computa sólo con factura A, M o despacho (se cambia en Tipos de impuesto) |
+| Libros de IVA → Libro IVA Ventas | Las facturas de Vixan y las que sólo están en ARCA, con numeración y faltantes. Las facturas de prueba (homologación) no entran |
+| Libros de IVA → Provincias | Ventas por provincia para Ingresos Brutos (Convenio Multilateral). Cargá la alícuota de cada provincia para ver el estimado |
+| Libros de IVA → Tipos de impuesto | Cómo se trata cada impuesto y en qué mes entra una factura de compra |
 | Plan de cuentas | El plan modelo de Vixan o el tuyo: crear, renombrar o desactivar cuentas, y elegir a qué cuenta va cada asiento automático, cada categoría de gasto y cada proveedor que sólo está en ARCA |
-| Tipos de impuesto | Cómo se trata cada impuesto y en qué mes entra una factura de compra |
+| Flujo de caja → Bancos | Subí el extracto del home banking; Vixan sugiere con qué coincide cada movimiento y concilia de una vez los de coincidencia alta. **Cobros de tienda**: a qué cuenta entra la plata de cada canal, para que sus cobros entren solos al diario |
+| Flujo de caja → Cheques | A cobrar (en cartera, vencidos, esta semana, este mes) y a pagar (sin debitar, vencidos, esta semana, este mes), con cada paso: depositar, endosar, rechazar, debitar |
+| Flujo de caja → Préstamos | Simulación de cuotas (sistema francés o alemán, IVA sobre intereses, otros cargos), deuda de corto y largo plazo y pago de cada cuota |
+
+**En blanco y por fuera**: cada movimiento de **Caja y movimientos** y cada asiento manual tiene el campo **Fiscal**. Las ventas y compras con factura son en blanco.
+
+**Un gasto que paga una factura de compra** no se cuenta dos veces: cargalo con la categoría **Pagos a proveedores**, o Vixan lo reconoce solo si hay una factura del mismo mes por el mismo total.
+
+**Para abrir la caja** (y que el Balance muestre Caja y bancos): en **Caja y movimientos**, cargá un **Aporte de socio** con el saldo inicial.
 
 **Para que las compras entren al Libro IVA Compras**, completá los datos de la factura en **Reabastecimiento → Compras recibidas**: tipo de comprobante, fecha, punto de venta, número, CUIT del proveedor, netos por alícuota, exento, percepciones y otros tributos. Una orden sin esos datos no entra al libro ni al diario (el Resumen avisa cuántas faltan).
 
@@ -363,10 +374,11 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | Finanzas | Facturación | Facturas A, B y C con CAE de ARCA, factura manual con varias alícuotas, notas de crédito y débito, faltantes, exportación e impresión con QR |
 | Finanzas | Resultados | Ganancia real por pedido y por plataforma, descontando todos los costos |
 | Finanzas | Cuenta corriente | Servicios logísticos a facturar y cobros en efectivo a rendir |
-| Finanzas | Flujo de caja | Gastos, ingresos, cobranzas, deudores y cuentas bancarias |
 | Finanzas | Impuestos | Retenciones, percepciones e IVA |
-| Finanzas | Contabilidad | Posición de IVA, libros IVA con datos de ARCA, libro diario, mayor, balance, bienes de uso, bancos, cheques, préstamos, IIBB por provincia y plan de cuentas |
 | Finanzas | Auditoría | Pedidos cancelados después de despachados: aprobar devuelve el stock |
+| Flujo de caja | Caja y movimientos | Gastos, ingresos, aportes, retiros, cobranzas, deudores y cuentas bancarias |
+| Flujo de caja | Bancos, Cheques, Préstamos | Extractos y conciliación, cheques a cobrar y a pagar, préstamos con sus cuotas |
+| Contabilidad | Libro diario, Mayor y saldos, Balance, Bienes de uso, Libros de IVA, Plan de cuentas | Ver la sección Contabilidad |
 | Clientes y canales | Clientes | Cartera (cuánto y cada cuánto compra cada uno) y datos de contacto |
 | Clientes y canales | Integraciones | Canales y cuentas conectadas: Mercado Libre, WooCommerce y Ecommerce; qué sincroniza cada una (stock, precio, lista y recargo) |
 | Clientes y canales | Gestión de integraciones | Publicaciones de Mercado Libre y si su stock coincide con el real |

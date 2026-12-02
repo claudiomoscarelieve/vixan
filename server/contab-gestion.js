@@ -99,7 +99,7 @@ function asientosBienes(t, hasta) {
   const out = [];
   const porFecha = new Map();
   for (const b of store.list(t, 'bienes_uso')) {
-    if (b.estado === 'anulado') continue;
+    if (b.estado === 'anulado' || b.fiscal === 'por fuera') continue; // los bienes por fuera no entran al diario (sí al Balance)
     const r = RUBROS[b.rubro];
     const acumCta = `1.2.2.${r.cod}.001`;
     out.push({ fecha: b.fecha_alta, tipo: 'Bien de uso (alta)', concepto: `Alta de ${b.nombre}`, referencia: b.comprobante || '', lineas: [{ cuenta: b.cuenta, debe: b.valor_origen }, { cuenta: b.contra, haber: b.valor_origen }] });
@@ -165,8 +165,8 @@ function chequesResumen(t) {
     cheques: cs.map((c) => ({ ...c, estado_txt: ESTADO_CHEQUE[c.estado] })),
     kpis: {
       en_cartera: s(cs.filter((c) => c.tipo === 'recibido' && c.estado === 'en_cartera')), emitidos: s(aPagar),
-      cobrar_semana: s(aCobrar.filter((c) => c.pago <= semana)), cobrar_mes: s(aCobrar.filter((c) => c.pago <= finMes)),
-      pagar_semana: s(aPagar.filter((c) => c.pago <= semana)), pagar_mes: s(aPagar.filter((c) => c.pago <= finMes)),
+      cobrar_vencidos: s(aCobrar.filter((c) => c.pago < hoy)), cobrar_semana: s(aCobrar.filter((c) => c.pago >= hoy && c.pago <= semana)), cobrar_mes: s(aCobrar.filter((c) => c.pago >= hoy && c.pago <= finMes)),
+      pagar_vencidos: s(aPagar.filter((c) => c.pago < hoy)), pagar_semana: s(aPagar.filter((c) => c.pago >= hoy && c.pago <= semana)), pagar_mes: s(aPagar.filter((c) => c.pago >= hoy && c.pago <= finMes)),
     },
     vencen_mes: [...aCobrar, ...aPagar].filter((c) => c.pago.slice(0, 7) === hoy.slice(0, 7)).sort((a, b) => a.pago.localeCompare(b.pago)),
   };
@@ -251,14 +251,14 @@ function asientosPrestamos(t) {
   for (const p of store.list(t, 'prestamos')) {
     if (p.estado === 'anulado') continue;
     const pasivo = p.cuenta_pasivo || cuentaDe(t, 'prestamos');
-    out.push({ fecha: p.fecha, tipo: 'Préstamo', concepto: `Préstamo de ${p.acreedor}`, referencia: `${p.cantidad} cuotas · ${p.sistema === 'frances' ? 'francés' : 'alemán'} · TNA ${p.tna}%`, lineas: [{ cuenta: cuentaDe(t, 'banco'), debe: p.monto }, { cuenta: pasivo, haber: p.monto }] });
+    out.push({ fiscal: p.fiscal === 'por fuera' ? 'por fuera' : 'blanco', fecha: p.fecha, tipo: 'Préstamo', concepto: `Préstamo de ${p.acreedor}`, referencia: `${p.cantidad} cuotas · ${p.sistema === 'frances' ? 'francés' : 'alemán'} · TNA ${p.tna}%`, lineas: [{ cuenta: cuentaDe(t, 'banco'), debe: p.monto }, { cuenta: pasivo, haber: p.monto }] });
     for (const c of p.cuotas.filter((x) => x.pagada)) {
       const blanco = p.fiscal !== 'por fuera';
       const lineas = [{ cuenta: pasivo, debe: c.capital }, { cuenta: cuentaDe(t, 'intereses'), debe: r2(c.interes + (blanco ? 0 : c.iva)) }];
       if (blanco && c.iva) lineas.push({ cuenta: cuentaDe(t, 'iva_credito'), debe: c.iva });
       if (c.otros) lineas.push({ cuenta: cuentaDe(t, 'gastos_bancarios'), debe: c.otros });
       lineas.push({ cuenta: cuentaDe(t, 'banco'), haber: c.total });
-      out.push({ fecha: c.fecha_pago, tipo: 'Préstamo (cuota)', concepto: `Cuota ${c.n} de ${p.cantidad} · ${p.acreedor}`, referencia: '', lineas });
+      out.push({ fiscal: p.fiscal === 'por fuera' ? 'por fuera' : 'blanco', fecha: c.fecha_pago, tipo: 'Préstamo (cuota)', concepto: `Cuota ${c.n} de ${p.cantidad} · ${p.acreedor}`, referencia: '', lineas });
     }
   }
   return out;

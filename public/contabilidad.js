@@ -39,19 +39,34 @@ function tabla(cols, filas, { pie = null, vacio = 'Sin datos en el período.', m
   const cuerpo = filas.slice(0, max).map((r) => `<tr class="${r._clase || ''}">${cols.map((c) => `<td class="${c.num ? 'num' : ''}">${c.fmt ? c.fmt(r[c.k], r) : esc(r[c.k] ?? '')}</td>`).join('')}</tr>`).join('');
   return `<div class="tw ${clase}"><table class="t"><thead>${head}</thead><tbody>${cuerpo || `<tr><td colspan="${cols.length}" class="empty">${vacio}</td></tr>`}</tbody>${pie ? `<tfoot>${pie}</tfoot>` : ''}</table>${filas.length > max ? `<p class="small muted">Se muestran ${max} de ${filas.length}; el export lleva todo.</p>` : ''}</div>`;
 }
-const botonesExport = (id) => `<button class="btn small" data-xls="${id}">Exportar Excel</button><button class="btn small" data-csv="${id}">CSV</button>`;
+const botonesExport = (id) => `<button class="btn small" data-xls="${id}">Exportar Excel</button><button class="btn small" data-csv="${id}">CSV</button><button class="btn small" data-txt-exp="${id}" title="Texto separado por tabulaciones">TXT</button>`;
+function exportTXT(nombre, cols, filas) {
+  const limpio = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+  const val = (v) => (typeof v === 'number' ? String(v).replace('.', ',') : limpio(v));
+  const txt = [cols.map((c) => limpio(c.label)).join('\t'), ...filas.map((r) => cols.map((c) => val(c.get(r))).join('\t'))].join('\r\n');
+  VG.download(`${nombre}.txt`, txt, 'text/plain;charset=utf-8');
+}
 function conectarExport(el, id, nombre, cols, filas) {
   const c = cols.map((x) => ({ label: x.label, get: (r) => (x.exp ? x.exp(r) : r[x.k]) }));
   el.querySelector(`[data-xls="${id}"]`)?.addEventListener('click', () => exportar(nombre, c, filas));
   el.querySelector(`[data-csv="${id}"]`)?.addEventListener('click', () => VG.exportCSV(nombre, c, filas));
+  el.querySelector(`[data-txt-exp="${id}"]`)?.addEventListener('click', () => exportTXT(nombre, c, filas));
 }
+// Filtro Ver: Todo / En blanco / Por fuera (libro diario y mayor)
+let VER = '';
+const selectorVer = (pf) => `<label class="small muted">Ver <select data-ver><option value="" ${!VER ? 'selected' : ''}>Todo (${(pf?.blanco || 0) + (pf?.['por fuera'] || 0)})</option><option value="blanco" ${VER === 'blanco' ? 'selected' : ''}>En blanco (${pf?.blanco || 0})</option><option value="por fuera" ${VER === 'por fuera' ? 'selected' : ''}>Por fuera (${pf?.['por fuera'] || 0})</option></select></label>`;
+const qpVer = () => `${qp()}${VER ? `&fiscal=${encodeURIComponent(VER)}` : ''}`;
 
 // ═════════ Resumen ═════════
 function tabResumen(el) {
   pestaña(el, async (c) => {
     const r = await VG.get(`/api/contabilidad/resumen?${qp()}`);
     const k = r.kpis;
-    c.innerHTML = `<div class="grid g4" style="margin-bottom:12px">
+    const pl = r.plata;
+    const detPlata = (xs) => xs.map((x) => `<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span title="${esc(x.explica)}">${esc(x.titulo)}</span><b>${x.monto === null ? '<span class="muted">sin dato</span>' : m2(x.monto)}</b></div>`).join('');
+    c.innerHTML = `<div class="grid g2" style="margin-bottom:12px"><div class="card kpi err"><div class="l">Plata perdida</div><div class="v">${m2(pl.perdida.total)}</div><div class="s">No vuelve</div>${detPlata(pl.perdida.detalle)}</div>
+      <div class="card kpi warn"><div class="l">Plata parada</div><div class="v">${m2(pl.parada.total)}</div><div class="s">Vuelve si se usa</div>${detPlata(pl.parada.detalle)}</div></div>
+      <div class="grid g4" style="margin-bottom:12px">
       ${kpi(`IVA ${k.iva_mes}`, m2(Math.abs(k.iva)), k.iva >= 0 ? 'a pagar según el sistema' : 'saldo a favor', k.iva > 0 ? 'warn' : 'ok')}
       ${kpi('Créditos de IIBB', m2(k.creditos_iibb), 'percepciones y retenciones sufridas: se descuentan en la DDJJ', 'info')}
       ${kpi('Ventas sin factura', m2(k.ventas_sin_factura), 'pedidos del período sin factura con CAE', k.ventas_sin_factura ? 'warn' : 'ok')}
@@ -110,6 +125,7 @@ function tabPosicion(el) {
     const filas = FILAS_POS.filter((x) => x[1]).map(([k, l, s = 1]) => ({ l, ...Object.fromEntries(ms.map((m) => [m.mes, r2(s * m[k])])) }));
     c.querySelector('[data-xls="pos"]').onclick = () => exportar('posicion-iva', cols, filas);
     c.querySelector('[data-csv="pos"]').onclick = () => VG.exportCSV('posicion-iva', cols, filas);
+    c.querySelector('[data-txt-exp="pos"]').onclick = () => exportTXT('posicion-iva', cols, filas);
   });
 }
 
@@ -174,30 +190,34 @@ async function archivosIva() {
 function tabDiario(el) {
   pestaña(el, async (c, recargar) => {
     await plan();
-    const d = await VG.get(`/api/contabilidad/diario?${qp()}`);
-    c.innerHTML = `<div class="toolbar"><input type="search" data-q placeholder="Buscar concepto, cuenta o comprobante" style="min-width:260px"><select data-tipo><option value="">Todos los tipos</option>${Object.keys(d.por_tipo).map((t) => `<option>${esc(t)}</option>`).join('')}</select>
-      <button class="btn primary" data-nuevo title="Para lo que el sistema no arma solo: sueldos, amortizaciones, pago de impuestos, apertura, ajustes">Nuevo asiento manual</button>${botonesExport('dia')}</div>
+    const d = await VG.get(`/api/contabilidad/diario?${qpVer()}`);
+    c.innerHTML = `<div class="toolbar" style="flex-wrap:wrap">${selectorVer(d.por_fiscal)}<input type="search" data-q placeholder="Buscar concepto, cuenta o comprobante" style="min-width:240px"><select data-tipo><option value="">Todos los tipos</option>${Object.keys(d.por_tipo).map((t) => `<option>${esc(t)}</option>`).join('')}</select><label class="check"><input type="checkbox" data-av> Sólo con avisos</label>
+      <button class="btn primary" data-nuevo title="Para lo que el sistema no arma solo: sueldos, amortizaciones, pago de impuestos, apertura, ajustes">Nuevo asiento manual</button><button class="btn" data-cobros title="Elegí dónde quedó la plata de cada cobro para que entre al diario">Cobros del período</button>${botonesExport('dia')}</div>
       <div class="grid g4" style="margin-bottom:12px">${kpi('Asientos', d.asientos.length, Object.entries(d.por_tipo).map(([k, v]) => `${k}: ${v}`).join(' · '))}${kpi('Debe', m2(d.debe), 'total del período')}${kpi('Haber', m2(d.haber), Math.abs(d.debe - d.haber) < 0.01 ? 'cuadra con el debe' : 'NO cuadra', Math.abs(d.debe - d.haber) < 0.01 ? 'ok' : 'err')}${kpi('Plan de cuentas', d.propio ? 'Propio' : 'Modelo', d.propio ? 'el que guardó la cuenta' : 'el plan modelo de Vixan')}</div>
       ${avisos(d.avisos)}<div data-t></div>`;
     const pintar = () => {
-      const q = c.querySelector('[data-q]').value.toLowerCase(); const tp = c.querySelector('[data-tipo]').value;
-      const xs = d.asientos.filter((a) => (!tp || a.tipo === tp) && (!q || `${a.concepto} ${a.referencia} ${a.lineas.map((l) => `${l.cuenta} ${d.nombres[l.cuenta]}`).join(' ')}`.toLowerCase().includes(q)));
+      const q = c.querySelector('[data-q]').value.toLowerCase(); const tp = c.querySelector('[data-tipo]').value; const av = c.querySelector('[data-av]').checked;
+      const xs = d.asientos.filter((a) => (!tp || a.tipo === tp) && (!av || a.avisos.length || a.sugerida) && (!q || `${a.concepto} ${a.referencia} ${a.lineas.map((l) => `${l.cuenta} ${d.nombres[l.cuenta]}`).join(' ')}`.toLowerCase().includes(q)));
       const max = 400;
-      c.querySelector('[data-t]').innerHTML = `<div class="tw"><table class="t diario"><thead><tr><th>N.º</th><th>Fecha</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>${xs.slice(0, max).map((a) => `<tr class="as"><td><b>${a.n}</b></td><td>${fecha(a.fecha)}</td><td colspan="3"><b>${esc(a.tipo)}</b> · ${esc(a.concepto)}${a.referencia ? ` <span class="small muted">${esc(a.referencia)}</span>` : ''}${a.sugerida ? ` ${badge('cuenta sugerida', 'warn')}` : ''}${a.avisos.map((x) => ` ${badge(x, 'err')}`).join('')}${a.manual_id ? ` <button class="btn small" data-ed="${a.manual_id}">Editar</button> <button class="btn small danger" data-del="${a.manual_id}">Borrar</button>` : ''}</td></tr>
-        ${a.lineas.map((l) => `<tr><td></td><td></td><td style="padding-left:${l.haber ? 34 : 12}px"><code class="k">${l.cuenta}</code> ${esc(d.nombres[l.cuenta] || '¿?')}${l.detalle ? ` <span class="small muted">${esc(l.detalle)}</span>` : ''}</td><td class="num">${l.debe ? num(l.debe) : ''}</td><td class="num">${l.haber ? num(l.haber) : ''}</td></tr>`).join('')}`).join('') || '<tr><td colspan="5" class="empty">Sin asientos en el período.</td></tr>'}</tbody></table>${xs.length > max ? `<p class="small muted">Se muestran ${max} de ${xs.length} asientos; el export lleva todos.</p>` : ''}</div>`;
+      c.querySelector('[data-t]').innerHTML = `<div class="tw"><table class="t diario"><thead><tr><th>N.º</th><th>Fecha</th><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th></tr></thead><tbody>${xs.slice(0, max).map((a) => `<tr class="as"><td><b>${a.n}</b></td><td>${fecha(a.fecha)}</td><td colspan="3"><b>${esc(a.tipo)}</b> · ${esc(a.concepto)}${a.referencia ? ` <span class="small muted">${esc(a.referencia)}</span>` : ''}${a.fiscal === 'por fuera' ? ` ${badge('por fuera', 'warn')}` : ''}${a.sugerida ? ` ${badge('cuenta sugerida', 'warn')}` : ''}${a.avisos.map((x) => ` ${badge(x, 'err')}`).join('')}${a.manual_id ? ` <button class="btn small" data-ed="${a.manual_id}">Editar</button> <button class="btn small danger" data-del="${a.manual_id}">Borrar</button>` : ''}</td></tr>
+        ${a.lineas.map((l, i) => `<tr><td></td><td></td><td style="padding-left:${l.haber ? 34 : 12}px"><code class="k">${l.cuenta}</code> ${esc(d.nombres[l.cuenta] || '¿?')}${l.detalle ? ` <span class="small muted">${esc(l.detalle)}</span>` : ''}${l.corregida ? ` ${badge(`corregida (era ${l.corregida.original})`, 'info')} <button class="btn small" data-desh="${l.corregida.id}">Deshacer</button>` : a.manual_id ? '' : ` <button class="btn-cc" data-cc="${a.n}|${i}" title="Cambiar la cuenta de este renglón, sólo en este asiento">Cambiar cuenta</button>`}</td><td class="num">${l.debe ? num(l.debe) : ''}</td><td class="num">${l.haber ? num(l.haber) : ''}</td></tr>`).join('')}`).join('') || '<tr><td colspan="5" class="empty">Sin asientos en el período.</td></tr>'}</tbody></table>${xs.length > max ? `<p class="small muted">Se muestran ${max} de ${xs.length} asientos; el export lleva todos.</p>` : ''}</div>`;
       c.querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => { asientoManual(d.asientos.find((a) => String(a.manual_id) === b.dataset.ed), recargar); });
       c.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!VG.confirm('¿Borrar este asiento manual?')) return; await VG.del(`/api/contabilidad/asientos/${b.dataset.del}`); VG.toast('Asiento borrado'); recargar(); });
+      c.querySelectorAll('[data-cc]').forEach((b) => b.onclick = () => { const [n, i] = b.dataset.cc.split('|').map(Number); cambiarCuenta(d.asientos.find((a) => a.n === n), i, d.nombres, recargar); });
+      c.querySelectorAll('[data-desh]').forEach((b) => b.onclick = async () => { await VG.del(`/api/contabilidad/correcciones/${b.dataset.desh}`); VG.toast('Corrección deshecha'); recargar(); });
     };
-    c.querySelector('[data-q]').oninput = pintar; c.querySelector('[data-tipo]').onchange = pintar; pintar();
-    const filas = d.asientos.flatMap((a) => a.lineas.map((l) => ({ n: a.n, fecha: a.fecha, tipo: a.tipo, concepto: a.concepto, cuenta: l.cuenta, nombre: d.nombres[l.cuenta], debe: l.debe, haber: l.haber })));
-    const cols = [{ label: 'N.º', k: 'n' }, { label: 'Fecha', k: 'fecha', exp: (r) => fecha(r.fecha) }, { label: 'Tipo', k: 'tipo' }, { label: 'Concepto', k: 'concepto' }, { label: 'Cuenta', k: 'cuenta' }, { label: 'Nombre', k: 'nombre' }, { label: 'Debe', k: 'debe' }, { label: 'Haber', k: 'haber' }];
+    c.querySelector('[data-q]').oninput = pintar; c.querySelector('[data-tipo]').onchange = pintar; c.querySelector('[data-av]').onchange = pintar; pintar();
+    c.querySelector('[data-ver]').onchange = (e) => { VER = e.target.value; recargar(); };
+    c.querySelector('[data-cobros]').onclick = () => cobrosDelPeriodo(recargar);
+    const filas = d.asientos.flatMap((a) => a.lineas.map((l) => ({ n: a.n, fecha: a.fecha, tipo: a.tipo, fiscal: a.fiscal, concepto: a.concepto, cuenta: l.cuenta, nombre: d.nombres[l.cuenta], debe: l.debe, haber: l.haber })));
+    const cols = [{ label: 'N.º', k: 'n' }, { label: 'Fecha', k: 'fecha', exp: (r) => fecha(r.fecha) }, { label: 'Tipo', k: 'tipo' }, { label: 'Fiscal', k: 'fiscal' }, { label: 'Concepto', k: 'concepto' }, { label: 'Cuenta', k: 'cuenta' }, { label: 'Nombre', k: 'nombre' }, { label: 'Debe', k: 'debe' }, { label: 'Haber', k: 'haber' }];
     conectarExport(c, 'dia', `libro-diario-${VG.periodo.desde}`, cols, filas);
     c.querySelector('[data-nuevo]').onclick = () => asientoManual(null, recargar);
   });
 }
 function asientoManual(a, alTerminar) {
   const lineas = a ? a.lineas.map((l) => ({ ...l })) : [{ cuenta: '', debe: '', haber: '' }, { cuenta: '', debe: '', haber: '' }];
-  const body = VG.h(`<div><div class="form grid" style="grid-template-columns:1fr 2fr 1fr"><label>Fecha<input type="date" data-f value="${a ? a.fecha : VG.today()}"></label><label>Concepto<input data-c placeholder="Por ejemplo: sueldos de noviembre" value="${esc(a?.concepto || '')}"></label><label>Comprobante o referencia (opcional)<input data-r value="${esc(a?.referencia || '')}"></label></div>
+  const body = VG.h(`<div><div class="form grid" style="grid-template-columns:1fr 2fr 1fr 1fr"><label>Fecha<input type="date" data-f value="${a ? a.fecha : VG.today()}"></label><label>Concepto<input data-c placeholder="Por ejemplo: sueldos de noviembre" value="${esc(a?.concepto || '')}"></label><label>Comprobante o referencia (opcional)<input data-r value="${esc(a?.referencia || '')}"></label><label>Fiscal<select data-fis><option value="blanco">En blanco</option><option value="por fuera" ${a?.fiscal === 'por fuera' ? 'selected' : ''}>Por fuera</option></select></label></div>
     <table class="t" style="margin-top:10px"><thead><tr><th>Cuenta contable</th><th>Detalle (opcional)</th><th class="num">Debe</th><th class="num">Haber</th><th></th></tr></thead><tbody data-l></tbody><tfoot><tr><td colspan="2"><button class="btn small" data-add>Agregar renglón</button></td><td class="num" data-td></td><td class="num" data-th></td><td></td></tr></tfoot></table>
     <p class="small muted" data-msg>Cargá al menos dos renglones: uno al debe y uno al haber.</p></div>`);
   const tb = body.querySelector('[data-l]');
@@ -211,17 +231,47 @@ function asientoManual(a, alTerminar) {
   body.querySelector('[data-add]').onclick = () => { lineas.push({ cuenta: '', debe: '', haber: '' }); pintar(); };
   pintar();
   VG.modal({ title: a ? `Editar asiento ${a.n}` : 'Nuevo asiento manual', body, wide: true, saveLabel: 'Guardar asiento', onSave: async () => {
-    await VG.post('/api/contabilidad/asientos', { id: a?.manual_id, fecha: body.querySelector('[data-f]').value, concepto: body.querySelector('[data-c]').value, referencia: body.querySelector('[data-r]').value, lineas });
+    await VG.post('/api/contabilidad/asientos', { id: a?.manual_id, fecha: body.querySelector('[data-f]').value, concepto: body.querySelector('[data-c]').value, referencia: body.querySelector('[data-r]').value, fiscal: body.querySelector('[data-fis]').value, lineas });
     VG.toast('Asiento guardado'); alTerminar?.();
+  } });
+}
+
+// Cambiar la cuenta de un renglón: queda una corrección guardada, marcada en el renglón, que se puede deshacer
+function cambiarCuenta(a, i, nombres, alTerminar) {
+  const l = a.lineas[i];
+  const body = VG.h(`<div><p>Asiento N.º ${a.n} del ${fecha(a.fecha)} · ${esc(a.tipo)} · ${esc(a.concepto)}</p><p>Renglón: <code class="k">${l.cuenta}</code> ${esc(nombres[l.cuenta] || '')} · ${l.debe ? `Debe ${m2(l.debe)}` : `Haber ${m2(l.haber)}`}</p>
+    <label class="small">Cuenta nueva ${selectorCuenta('', { vacio: 'Elegí la cuenta' })}</label>
+    <p class="small muted">Sólo este asiento: queda una corrección guardada, marcada en el renglón; se puede deshacer. Para cambiar la cuenta de todos los asientos de un tipo, usá Plan de cuentas → Imputación.</p></div>`);
+  VG.modal({ title: 'Cambiar la cuenta de un renglón', body, saveLabel: 'Guardar', onSave: async () => {
+    const nueva = body.querySelector('[data-cta]').value;
+    if (!nueva) throw new Error('Elegí la cuenta nueva');
+    await VG.post('/api/contabilidad/correcciones', { clave: a.clave, linea: i, cuenta_original: l.cuenta, cuenta_nueva: nueva, concepto: a.concepto });
+    VG.toast('Cuenta cambiada en este asiento'); alTerminar?.();
+  } });
+}
+// Cobros del período: un cobro entra al diario sólo si se le elige la contra cuenta (dónde quedó la plata)
+async function cobrosDelPeriodo(alTerminar) {
+  await plan();
+  const r = await VG.get(`/api/contabilidad/cobros?${qp()}`);
+  const body = VG.h(`<div><p class="small muted">Un cobro entra al Libro diario sólo si se le elige la contra cuenta contable: dónde quedó la plata (una caja, un banco, Mercado Pago) o, por ejemplo, Sueldos y jornales si la mercadería se la llevó un empleado. El asiento es esa cuenta contra Deudores por ventas, con la fecha del cobro. No cambia el cobro, la caja ni la deuda del cliente. Mercado Libre no aparece: lo cobra Mercado Pago.${r.tienda.activo ? ' Los cobros de las tiendas configuradas en Bancos → Cobros de tienda ya tienen su cuenta.' : ''}</p>
+    ${r.cobros.length ? `<div class="tw"><table class="t"><thead><tr><th>Fecha</th><th>Pedido</th><th>Cliente</th><th>Canal y forma de pago</th><th class="num">Total</th><th>Contra cuenta</th></tr></thead><tbody>${r.cobros.map((x) => `<tr><td>${fecha(x.fecha)}</td><td>${esc(x.numero)}</td><td>${esc(x.cliente)}</td><td class="small">${esc(x.plataforma)} · ${esc(x.metodo)}</td><td class="num">${m2(x.total)}</td><td data-p="${x.pedido_id}">${selectorCuenta(x.cuenta || '', { vacio: 'No entra al diario' })}${x.origen_cuenta === 'tienda' ? ' <span class="small muted">(de la tienda)</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p>No hay cobros registrados en el período.</p>'}</div>`);
+  VG.modal({ title: 'Cobros del período', body, wide: true, saveLabel: 'Guardar', onSave: async () => {
+    for (const td of body.querySelectorAll('[data-p]')) {
+      const x = r.cobros.find((c) => String(c.pedido_id) === td.dataset.p);
+      const v = td.querySelector('select').value;
+      if (v === (x.cuenta || '')) continue;
+      await VG.post('/api/contabilidad/cobros', { pedido_id: x.pedido_id, cuenta: v || null });
+    }
+    VG.toast('Cobros guardados'); alTerminar?.();
   } });
 }
 
 // ═════════ Mayor y saldos ═════════
 function tabMayor(el) {
-  pestaña(el, async (c) => {
-    const r = await VG.get(`/api/contabilidad/mayor?${qp()}`);
+  pestaña(el, async (c, recargar) => {
+    const r = await VG.get(`/api/contabilidad/mayor?${qpVer()}`);
     c.innerHTML = `<div class="grid g3" style="margin-bottom:12px">${kpi('Debe', m2(r.debe), 'sumas del período')}${kpi('Haber', m2(r.haber), Math.abs(r.debe - r.haber) < 0.01 ? 'cuadra con el debe' : 'NO cuadra', Math.abs(r.debe - r.haber) < 0.01 ? 'ok' : 'err')}${kpi('Cuentas con movimiento', r.con_movimiento, `${r.asientos} asientos · tocá una cuenta para ver su mayor`)}</div>
-      <div class="toolbar"><label class="check"><input type="checkbox" data-rub checked> Mostrar los rubros (cuentas madre)</label>${botonesExport('may')}<button class="btn small" data-pdf>Imprimir o PDF</button></div><div data-t></div>`;
+      <div class="toolbar">${selectorVer(r.por_fiscal)}<label class="check"><input type="checkbox" data-rub checked> Mostrar los rubros (cuentas madre)</label>${botonesExport('may')}<button class="btn small" data-pdf>Imprimir o PDF</button></div><div data-t></div>`;
     const cols = [{ k: 'codigo', label: 'Código', fmt: (v, x) => `<a href="#" data-cta="${v}">${v}</a>` }, { k: 'nombre', label: 'Cuenta', fmt: (v, x) => (x.rubro ? `<b>${esc(v)}</b>` : `${esc(v)} <span class="small muted">(${x.movimientos})</span>`) }, { k: 'debe', label: 'Debe', num: true, fmt: num }, { k: 'haber', label: 'Haber', num: true, fmt: num }, { k: 'saldo_deudor', label: 'Saldo deudor', num: true, fmt: num }, { k: 'saldo_acreedor', label: 'Saldo acreedor', num: true, fmt: num }];
     const pintar = () => {
       const fs = r.filas.filter((x) => c.querySelector('[data-rub]').checked || !x.rubro);
@@ -229,24 +279,46 @@ function tabMayor(el) {
       c.querySelectorAll('[data-cta]').forEach((a) => a.onclick = (e) => { e.preventDefault(); mayorCuenta(a.dataset.cta); });
     };
     c.querySelector('[data-rub]').onchange = pintar; pintar();
+    c.querySelector('[data-ver]').onchange = (e) => { VER = e.target.value; recargar(); };
     conectarExport(c, 'may', `sumas-y-saldos-${VG.periodo.desde}`, cols, r.filas);
     c.querySelector('[data-pdf]').onclick = () => VG.exportPDF(`Sumas y saldos ${fecha(VG.periodo.desde)} a ${fecha(VG.periodo.hasta)}`, cols.map((x) => ({ label: x.label, get: (f) => (x.num ? num(f[x.k]) : f[x.k]) })), r.filas);
   });
 }
 async function mayorCuenta(cuenta) {
-  const r = await VG.get(`/api/contabilidad/mayor?${qp()}&cuenta=${cuenta}`);
+  const r = await VG.get(`/api/contabilidad/mayor?${qpVer()}&cuenta=${cuenta}`);
   const cols = [{ k: 'n', label: 'N.º' }, { k: 'fecha', label: 'Fecha', fmt: fecha }, { k: 'concepto', label: 'Concepto', fmt: (v, x) => `${esc(v)} <span class="small muted">${esc(x.tipo)}</span>` }, { k: 'debe', label: 'Debe', num: true, fmt: num }, { k: 'haber', label: 'Haber', num: true, fmt: num }, { k: 'saldo', label: 'Saldo', num: true, fmt: (v) => m2(v) }];
   VG.modal({ title: `Mayor de ${cuenta} ${r.nombre}`, wide: true, body: `<p>Saldo al inicio: <b>${m2(r.saldo_inicial)}</b> · saldo final: <b>${m2(r.saldo_final)}</b></p>${tabla(cols, r.movimientos)}` });
 }
 
 // ═════════ Balance ═════════
 function tabBalance(el) {
-  pestaña(el, async (c) => {
-    const b = await VG.get(`/api/contabilidad/balance?hasta=${VG.periodo.hasta}`);
-    const sec = (titulo, xs, total) => `<div class="card"><h3>${titulo} <span style="float:right">${m2(total)}</span></h3><table class="t">${xs.map((x) => `<tr><td style="padding-left:${(x.nivel - 1) * 12}px">${x.rubro ? `<b>${esc(x.nombre)}</b>` : esc(x.nombre)} <span class="small muted">${x.codigo}</span></td><td class="num">${x.rubro ? `<b>${m2(x.saldo)}</b>` : m2(x.saldo)}</td></tr>`).join('') || '<tr><td class="empty">Sin movimientos.</td></tr>'}</table></div>`;
-    c.innerHTML = `<div class="grid g4" style="margin-bottom:12px">${kpi('Lo que tiene (activo)', m2(b.activo), `al ${fecha(b.al)}`)}${kpi('Lo que debe (pasivo)', m2(b.pasivo), '', 'warn')}${kpi('Patrimonio neto', m2(b.patrimonio + b.resultado), `capital y resultados ${m2(b.patrimonio)} + resultado ${m2(b.resultado)}`, 'info')}${kpi('Ecuación contable', b.cuadra ? 'Cuadra' : 'No cuadra', 'activo = pasivo + patrimonio', b.cuadra ? 'ok' : 'err')}</div>
-      ${avisos(b.avisos)}<div class="grid g2">${sec('Activo', b.detalle.activo, b.activo)}<div>${sec('Pasivo', b.detalle.pasivo, b.pasivo)}<div style="height:12px"></div>${sec('Patrimonio neto', b.detalle.patrimonio, b.patrimonio)}<div style="height:12px"></div>${sec('Resultado (ingresos − egresos)', b.detalle.resultados, b.resultado)}</div></div>`;
-  }, { soloHasta: true });
+  let modo = 'hoy';
+  pestaña(el, async (c, recargar) => {
+    const conmutar = `<div class="toolbar"><div class="seg"><button class="btn small ${modo === 'hoy' ? 'primary' : ''}" data-m="hoy">Foto de hoy</button><button class="btn small ${modo === 'contable' ? 'primary' : ''}" data-m="contable">Balance contable (libro diario)</button></div></div>`;
+    if (modo === 'contable') {
+      const b = await VG.get(`/api/contabilidad/balance?hasta=${VG.periodo.hasta}`);
+      const sec = (titulo, xs, total) => `<div class="card"><h3>${titulo} <span style="float:right">${m2(total)}</span></h3><table class="t">${xs.map((x) => `<tr><td style="padding-left:${(x.nivel - 1) * 12}px">${x.rubro ? `<b>${esc(x.nombre)}</b>` : esc(x.nombre)} <span class="small muted">${x.codigo}</span></td><td class="num">${x.rubro ? `<b>${m2(x.saldo)}</b>` : m2(x.saldo)}</td></tr>`).join('') || '<tr><td class="empty">Sin movimientos.</td></tr>'}</table></div>`;
+      c.innerHTML = `${conmutar}<div class="grid g4" style="margin-bottom:12px">${kpi('Activo', m2(b.activo), `al ${fecha(b.al)} según el libro diario`)}${kpi('Pasivo', m2(b.pasivo), '', 'warn')}${kpi('Patrimonio neto', m2(b.patrimonio + b.resultado), `capital y resultados ${m2(b.patrimonio)} + resultado ${m2(b.resultado)}`, 'info')}${kpi('Ecuación contable', b.cuadra ? 'Cuadra' : 'No cuadra', 'activo = pasivo + patrimonio', b.cuadra ? 'ok' : 'err')}</div>
+        ${avisos(b.avisos)}<div class="grid g2">${sec('Activo', b.detalle.activo, b.activo)}<div>${sec('Pasivo', b.detalle.pasivo, b.pasivo)}<div style="height:12px"></div>${sec('Patrimonio neto', b.detalle.patrimonio, b.patrimonio)}<div style="height:12px"></div>${sec('Resultado (ingresos − egresos)', b.detalle.resultados, b.resultado)}</div></div>`;
+    } else {
+      const b = await VG.get('/api/contabilidad/balance-hoy');
+      const fila = (x) => `<tr><td><b>${x.marca ? `<span title="${x.marca === '?' ? 'sin dato' : 'dato con salvedades'}" style="color:${x.marca === '?' ? 'var(--err)' : '#b45309'}">${x.marca}</span> ` : ''}${esc(x.titulo)}</b> <span class="small muted">· ${esc(x.fuente)}</span><div class="small muted">${esc(x.explica)}</div>${x.detalle ? `<div class="small">${esc(x.detalle)}</div>` : ''}</td><td class="num" style="white-space:nowrap">${x.monto === null ? '<span class="muted">sin dato</span>' : `<b>${m2(x.monto)}</b>`}</td></tr>`;
+      const sec = (titulo, xs, total) => `<div class="card"><h3>${titulo}</h3><table class="t">${xs.map(fila).join('')}<tr><td><b>Total</b></td><td class="num"><b>${m2(total)}</b></td></tr></table></div>`;
+      c.innerHTML = `${conmutar}<div class="grid g3" style="margin-bottom:12px">${kpi('Activo', m2(b.total_activo), `lo que tiene, al ${fecha(b.al)}`)}${kpi('Pasivo', m2(b.total_pasivo), 'lo que debe', 'warn')}${kpi('Patrimonio neto', m2(b.patrimonio), `activo menos pasivo${b.caja_abierta ? '' : '; sin caja y bancos'}`, 'info')}</div>
+        <div class="grid g2" style="align-items:start">${sec('Lo que tiene (activo)', b.activo, b.total_activo)}<div>${sec('Lo que debe (pasivo)', b.pasivo, b.total_pasivo)}
+        ${b.extractos.length ? `<div class="card" style="margin-top:12px"><h3>Control: saldo según el último extracto</h3><table class="t">${b.extractos.map((x) => `<tr><td>${esc(x.banco)} <span class="small muted">al ${fecha(x.fecha)}</span></td><td class="num">${m2(x.saldo)}</td></tr>`).join('')}</table><p class="small muted">No suma al balance: sirve para comparar con Caja y bancos.</p></div>` : ''}</div></div>
+        <div class="card" style="margin-top:12px"><h3>Resultado del período en blanco y por fuera <span class="small muted">(del ${fecha(VG.periodo.desde)} al ${fecha(VG.periodo.hasta)}, el mismo de Resultados)</span></h3><div data-res><button class="btn" data-calc>Traer las ventas y calcular</button></div></div>
+        <div class="grid g2" style="margin-top:12px"><div class="card"><h3>Para tener en cuenta</h3><ul class="small">${b.para_tener_en_cuenta.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="card"><h3>Lo que todavía no está en el balance</h3><ul class="small">${b.falta.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
+        <p class="small muted">? sin dato · ~ dato con salvedades (ver el detalle del renglón). Es la foto de hoy con lo que el sistema ya sabe, no el balance contable: cada renglón dice de dónde sale. El balance contable, armado con el libro diario, está en el botón de arriba.</p>`;
+      c.querySelector('[data-calc]').onclick = async () => {
+        const box = c.querySelector('[data-res]'); box.innerHTML = '<span class="muted small">Calculando…</span>';
+        const r = await VG.get(`/api/contabilidad/resultado-periodo?${qp()}`);
+        const F = [['ventas', 'Ventas', 1], ['costo', 'Costo de la mercadería', -1], ['comisiones', 'Comisiones', -1], ['envio', 'Envíos', -1], ['impuestos', 'Impuestos sobre las ventas', -1], ['logistica', 'Logística', -1], ['gastos', 'Gastos de Flujo de caja', -1], ['resultado', 'Resultado', 1]];
+        box.innerHTML = `<table class="t"><thead><tr><th></th><th class="num">En blanco</th><th class="num">Por fuera</th><th class="num">Total</th></tr></thead><tbody>${F.map(([k, l, sg]) => `<tr><td>${k === 'resultado' ? `<b>${l}</b>` : l}</td>${['blanco', 'por fuera', 'total'].map((cn) => `<td class="num">${k === 'resultado' ? `<b>${m2(r[cn][k])}</b>` : m2(sg * r[cn][k])}</td>`).join('')}</tr>`).join('')}<tr><td class="small muted">Pedidos</td>${['blanco', 'por fuera', 'total'].map((cn) => `<td class="num small muted">${r[cn].pedidos}</td>`).join('')}</tr></tbody></table><p class="small muted">En blanco: pedidos con factura con CAE (y gastos de Flujo de caja en blanco). Por fuera: el resto. Los pagos a proveedores no son gasto.</p>`;
+      };
+    }
+    c.querySelectorAll('[data-m]').forEach((x) => x.onclick = () => { modo = x.dataset.m; recargar(); });
+  }, { soloHasta: false });
 }
 
 // ═════════ Bienes de uso ═════════
@@ -257,15 +329,27 @@ function tabBienes(el) {
     await plan();
     const r = await VG.get(`/api/contabilidad/bienes?${qp()}`);
     const k = r.kpis;
-    c.innerHTML = `<div class="toolbar" style="flex-wrap:wrap"><button class="btn primary" data-nuevo>+ Nuevo bien</button>
+    const anulados = r.bienes.filter((b) => b.estado === 'anulado');
+    const lista = r.bienes.filter((b) => b.estado !== 'anulado');
+    c.innerHTML = `<div class="toolbar" style="flex-wrap:wrap"><button class="btn primary" data-nuevo>+ Nuevo bien</button><button class="btn" data-lote disabled>Dar de baja los tildados</button>
       <label class="small muted" title="Año de alta completo: el ejercicio en que se compra amortiza entero y el de la baja no. Es el criterio por defecto.">Amortización <select data-am><option value="anual" ${r.config.amortizacion === 'anual' ? 'selected' : ''}>Año de alta completo</option><option value="mensual" ${r.config.amortizacion === 'mensual' ? 'selected' : ''}>Mensual desde el mes de alta</option></select></label>
       <label class="small muted">Cierre del ejercicio <select data-ci>${MESES_L.map((m, i) => `<option value="${i + 1}" ${r.config.cierre_mes === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>${botonesExport('bu')}</div>
       <div class="grid g4" style="margin-bottom:12px">${kpi('Bienes vigentes', k.vigentes, 'cada uno con su cuenta en el plan')}${kpi('Valor de origen', m2(k.valor_origen), 'sin IVA, de los vigentes')}${kpi('Amortización acumulada', m2(k.amort_acumulada), `al ${fecha(r.al)}`)}${kpi('Valor residual', m2(k.residual), `amortización del período ${m2(k.amort_periodo)}`, 'info')}</div><div data-t></div>`;
-    const cols = [{ k: 'cuenta', label: 'Cuenta', fmt: (v) => `<code class="k">${v}</code>` }, { k: 'nombre', label: 'Bien', fmt: (v, x) => `${esc(v)}<div class="small muted">${esc(x.rubro)} · ${x.vida_util} años · alta ${fecha(x.fecha_alta)}</div>` }, { k: 'valor_origen', label: 'Valor de origen', num: true, fmt: num }, { k: 'amort_periodo', label: 'Amort. del período', num: true, fmt: num }, { k: 'amort_acumulada', label: 'Amort. acumulada', num: true, fmt: num }, { k: 'residual', label: 'Residual', num: true, fmt: num },
+    const cols = [{ k: 'sel', label: '', fmt: (v, x) => (x.estado === 'vigente' ? `<input type="checkbox" data-sel="${x.id}">` : ''), exp: () => '' }, { k: 'cuenta', label: 'Cuenta', fmt: (v) => `<code class="k">${v}</code>` }, { k: 'nombre', label: 'Bien', fmt: (v, x) => `${esc(v)}${x.fiscal === 'por fuera' ? ` ${badge('por fuera', 'warn')}` : ''}<div class="small muted">${esc(x.rubro)} · ${x.vida_util} años · alta ${fecha(x.fecha_alta)}</div>` }, { k: 'valor_origen', label: 'Valor de origen', num: true, fmt: num }, { k: 'amort_periodo', label: 'Amort. del período', num: true, fmt: num }, { k: 'amort_acumulada', label: 'Amort. acumulada', num: true, fmt: num }, { k: 'residual', label: 'Residual', num: true, fmt: num },
       { k: 'estado', label: 'Estado', fmt: (v, x) => (v === 'vigente' ? badge('Vigente', 'ok') : v === 'anulado' ? badge('Anulado') : `${badge(v === 'vendido' ? 'Vendido' : 'Dado de baja', 'warn')} <span class="small">${fecha(x.fecha_baja)}</span>`) },
       { k: 'acc', label: '', fmt: (v, x) => (x.estado === 'vigente' ? `<button class="btn small" data-baja="${x.id}">Vender o dar de baja</button> <button class="btn small danger" data-anu="${x.id}">Anular</button>` : '') }];
-    c.querySelector('[data-t]').innerHTML = tabla(cols, r.bienes, { vacio: 'Todavía no hay bienes de uso. Con "+ Nuevo bien" se carga cada uno, con su cuenta propia en el plan.' });
-    conectarExport(c, 'bu', 'bienes-de-uso', cols.slice(0, 7), r.bienes);
+    c.querySelector('[data-t]').innerHTML = tabla(cols, lista, { vacio: 'Todavía no hay bienes de uso. Con "+ Nuevo bien" se carga cada uno, con su cuenta propia en el plan.' })
+      + (anulados.length ? `<details style="margin-top:10px"><summary class="small">Bienes anulados (${anulados.length})</summary>${tabla(cols.slice(1, 3).concat([{ k: 'valor_origen', label: 'Valor de origen', num: true, fmt: num }]), anulados)}</details>` : '')
+      + '<p class="small muted">Amortización lineal, armada al leer (no se escribe nada por mes). Cada bien tiene su cuenta en el plan. Los bienes "por fuera" no entran al Libro diario: están en el Balance (foto de hoy).</p>';
+    conectarExport(c, 'bu', 'bienes-de-uso', cols.slice(1, 8), r.bienes);
+    const lote = c.querySelector('[data-lote]');
+    const tildados = () => [...c.querySelectorAll('[data-sel]:checked')].map((x) => Number(x.dataset.sel));
+    c.querySelectorAll('[data-sel]').forEach((x) => x.onchange = () => { const n = tildados().length; lote.disabled = !n; lote.textContent = n ? `Dar de baja los tildados (${n})` : 'Dar de baja los tildados'; });
+    lote.onclick = () => {
+      const ids = tildados();
+      const body = VG.h(`<div class="form grid" style="grid-template-columns:1fr 1fr"><label>Fecha de la baja<input type="date" data-f value="${VG.today()}"></label><label>Motivo<input data-m placeholder="Por ejemplo: rotura, obsolescencia"></label><p class="small muted" style="grid-column:span 2;margin:0">Se dan de baja ${ids.length} bien(es) sin precio de venta: el valor residual va a "Resultado por venta de bienes de uso". Para vender uno, usá "Vender o dar de baja" en su renglón.</p></div>`);
+      VG.modal({ title: `Dar de baja ${ids.length} bien(es)`, body, saveLabel: 'Dar de baja', onSave: async () => { const n = await VG.post('/api/contabilidad/bienes/baja-lote', { ids, fecha: body.querySelector('[data-f]').value, motivo: body.querySelector('[data-m]').value }); VG.toast(`${n} bien(es) dados de baja`); recargar(); } });
+    };
     const cfg = async (b) => { await VG.post('/api/contabilidad/config', b); recargar(); };
     c.querySelector('[data-am]').onchange = (e) => cfg({ amortizacion: e.target.value });
     c.querySelector('[data-ci]').onchange = (e) => cfg({ cierre_mes: Number(e.target.value) });
@@ -308,7 +392,7 @@ function tabBancos(el) {
     const r = await VG.get(`/api/contabilidad/bancos?${VG.qs({ ...VG.periodo, banco_id: bancoId })}`);
     bancoId = r.banco_id;
     const k = r.kpis;
-    if (!r.bancos.length) { c.innerHTML = '<div class="note">Primero cargá tus cuentas en Flujo de caja → Bancos y Mercado Pago.</div>'; return; }
+    if (!r.bancos.length) { c.innerHTML = '<div class="note">Primero cargá tus cuentas en Flujo de caja → Caja y movimientos → Bancos y Mercado Pago.</div>'; return; }
     c.innerHTML = `<div class="toolbar" style="flex-wrap:wrap"><label class="small muted">Cuenta bancaria <select data-b>${r.bancos.map((b) => `<option value="${b.id}" ${b.id === bancoId ? 'selected' : ''}>${esc(b.nombre)} · ${b.movimientos ? `${b.movimientos} mov. (${fecha(b.desde)} a ${fecha(b.hasta)})` : 'sin extracto'}</option>`).join('')}</select></label>
       <button class="btn" data-sub title="El extracto que baja el home banking (CSV o Excel)">Subir extracto</button><button class="btn primary" data-altas title="Concilia los pendientes cuya sugerencia es de coincidencia alta (mismo importe, hasta 2 días, una sola opción)">Conciliar las de coincidencia alta (${k.altas})</button>${botonesExport('ban')}</div>
       <div class="grid g4" style="margin-bottom:12px">${kpi('Saldo según el extracto', k.saldo === null ? '—' : m2(k.saldo), k.saldo_fecha ? `al ${fecha(k.saldo_fecha)}` : '')}${kpi('Pendientes', k.pendientes, `entra ${m2(k.entra)} · sale ${m2(k.sale)}`, k.pendientes ? 'warn' : 'ok')}${kpi('Con sugerencia', k.con_sugerencia, `${k.altas} de coincidencia alta`, 'info')}${kpi('Conciliados', k.conciliados, `${k.ignorados} ignorados · ${r.filas.length} en el período`, 'ok')}</div>
@@ -318,6 +402,7 @@ function tabBancos(el) {
       { k: 'acc', label: '', fmt: (v, m) => (m.estado === 'pendiente' ? `${m.sugerencias?.length ? `<button class="btn small" data-con="${m.id}">Conciliar</button> ` : ''}<button class="btn small" data-ign="${m.id}">Ignorar</button>` : `<button class="btn small" data-des="${m.id}">Deshacer</button>`) }];
     c.querySelector('[data-t]').innerHTML = tabla(cols, r.filas, { vacio: 'Sin movimientos: subí el extracto del home banking.' });
     conectarExport(c, 'ban', 'extracto', cols.slice(0, 6), r.filas);
+    c.prepend(await tarjetaCobrosTienda(recargar));
     c.querySelector('[data-b]').onchange = (e) => { bancoId = Number(e.target.value); recargar(); };
     c.querySelector('[data-sub]').onclick = async () => { const f = await elegirArchivo('.csv,.xlsx,.txt'); if (!f) return; try { const x = await VG.post('/api/contabilidad/bancos/extracto', { banco_id: bancoId, nombre: f.name, contenido: await leerArchivo(f) }); VG.toast(`${x.nuevos} movimientos nuevos (${fecha(x.desde)} a ${fecha(x.hasta)})${x.repetidos ? ` · ${x.repetidos} ya estaban` : ''}`); recargar(); } catch (e) { VG.toast(e.message, true); } };
     c.querySelector('[data-altas]').onclick = async () => { const x = await VG.post('/api/contabilidad/bancos/conciliar-altas', { banco_id: bancoId }); VG.toast(`${x.conciliados} conciliados`); recargar(); };
@@ -328,6 +413,28 @@ function tabBancos(el) {
   });
 }
 
+// Cobros de tienda: a qué cuenta (caja, banco, Mercado Pago) entra la plata de cada canal; con eso los cobros entran solos al diario
+async function tarjetaCobrosTienda(alTerminar) {
+  await plan();
+  const r = await VG.get(`/api/contabilidad/cobros?${qp()}`);
+  const t = r.tienda; const conf = Object.keys(t.cuentas).length;
+  const card = VG.h(`<div class="card" style="margin-bottom:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Cobros de tienda</b> ${badge(t.activo ? 'Encendido' : 'Apagado', t.activo ? 'ok' : '')}
+    <span class="small muted" style="flex:1">${conf ? Object.entries(t.cuentas).map(([k, v]) => `${esc(k)} → ${v} ${esc(nombreCta(v))}`).join(' · ') : 'Todavía no elegiste a qué cuenta entra la plata de cada tienda.'}</span><button class="btn small" data-conf>Configurar</button></div>`);
+  card.querySelector('[data-conf]').onclick = () => {
+    const disp = PLAN.cuentas.filter((x) => !x.rubro && x.activa !== false && x.codigo.startsWith('1.1.1.'));
+    const sel = (v) => `<select><option value="">No entra solo</option>${disp.map((x) => `<option value="${x.codigo}" ${x.codigo === v ? 'selected' : ''}>${x.codigo} ${esc(x.nombre)}</option>`).join('')}</select>`;
+    const body = VG.h(`<div><label class="check"><input type="checkbox" data-act ${t.activo ? 'checked' : ''}> Encendido: los cobros de estas tiendas entran solos al Libro diario</label>
+      <table class="t" style="margin-top:8px"><thead><tr><th>Canal</th><th>La plata entra a</th></tr></thead><tbody>${r.plataformas.map((pl) => `<tr><td>${esc(pl)}</td><td data-pl="${esc(pl)}">${sel(t.cuentas[pl] || '')}</td></tr>`).join('')}</tbody></table>
+      <p class="small muted">Mercado Libre no está: lo cobra Mercado Pago. En cada cobro se puede elegir otra cuenta desde Libro diario → Cobros del período.</p></div>`);
+    VG.modal({ title: 'Cobros de tienda', body, saveLabel: 'Guardar', onSave: async () => {
+      const cuentas = {}; body.querySelectorAll('[data-pl]').forEach((td) => { cuentas[td.dataset.pl] = td.querySelector('select').value; });
+      await VG.post('/api/contabilidad/cobros-tienda', { activo: body.querySelector('[data-act]').checked, cuentas });
+      VG.toast('Cobros de tienda guardados'); alTerminar?.();
+    } });
+  };
+  return card;
+}
+
 // ═════════ Cheques ═════════
 const ACCIONES_CH = { recibido: { en_cartera: [['depositar', 'Depositar'], ['endosar', 'Endosar'], ['rechazar', 'Rechazado'], ['anular', 'Anular']], depositado: [['cobrar', 'Acreditado'], ['rechazar', 'Rechazado']] }, emitido: { emitido: [['debitar', 'Debitado'], ['anular', 'Anular']] } };
 function tabCheques(el) {
@@ -336,8 +443,10 @@ function tabCheques(el) {
     const r = await VG.get('/api/contabilidad/cheques');
     const k = r.kpis;
     const xs = r.cheques.filter((ch) => (!filtroTipo || ch.tipo === filtroTipo) && (filtroEstado === 'todos' || (filtroEstado === 'pendientes' ? ['en_cartera', 'depositado', 'emitido'].includes(ch.estado) : ch.estado === filtroEstado))).sort((a, b) => a.pago.localeCompare(b.pago));
-    c.innerHTML = `<div class="grid g6" style="margin-bottom:12px">${kpi('En cartera', m2(k.en_cartera.monto), `${k.en_cartera.cantidad} cheques recibidos sin depositar`)}${kpi('Emitidos sin debitar', m2(k.emitidos.monto), `${k.emitidos.cantidad} cheques propios pendientes`, 'warn')}${kpi('A cobrar esta semana', m2(k.cobrar_semana.monto), `${k.cobrar_semana.cantidad} cheques`, 'ok')}${kpi('A cobrar este mes', m2(k.cobrar_mes.monto), `${k.cobrar_mes.cantidad} cheques`)}${kpi('A pagar esta semana', m2(k.pagar_semana.monto), `${k.pagar_semana.cantidad} cheques`, 'err')}${kpi('A pagar este mes', m2(k.pagar_mes.monto), `${k.pagar_mes.cantidad} cheques`)}</div>
-      <div class="toolbar"><button class="btn primary" data-rec>Cargar cheque recibido</button><button class="btn" data-emi>Cargar cheque emitido</button>
+    const grupo = (titulo, sub, boton, xs) => `<div class="card" style="flex:1;min-width:320px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div><b>${titulo}</b> <span class="small muted">${sub}</span></div>${boton}</div><div class="grid g4">${xs.join('')}</div></div>`;
+    c.innerHTML = `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px">${grupo('A COBRAR', 'Recibidos de terceros', '<button class="btn primary small" data-rec>Cargar cheque recibido</button>', [kpi('En cartera', m2(k.en_cartera.monto), `${k.en_cartera.cantidad} sin depositar`), kpi('Vencidos', m2(k.cobrar_vencidos.monto), `${k.cobrar_vencidos.cantidad} cheque(s)`, k.cobrar_vencidos.cantidad ? 'err' : ''), kpi('Esta semana', m2(k.cobrar_semana.monto), `${k.cobrar_semana.cantidad} cheque(s)`, 'ok'), kpi('Este mes', m2(k.cobrar_mes.monto), `${k.cobrar_mes.cantidad} cheque(s)`)])}
+      ${grupo('A PAGAR', 'Propios emitidos', '<button class="btn small" data-emi>Cargar cheque emitido</button>', [kpi('Sin debitar', m2(k.emitidos.monto), `${k.emitidos.cantidad} pendiente(s)`, 'warn'), kpi('Vencidos', m2(k.pagar_vencidos.monto), `${k.pagar_vencidos.cantidad} cheque(s)`, k.pagar_vencidos.cantidad ? 'err' : ''), kpi('Esta semana', m2(k.pagar_semana.monto), `${k.pagar_semana.cantidad} cheque(s)`), kpi('Este mes', m2(k.pagar_mes.monto), `${k.pagar_mes.cantidad} cheque(s)`)])}</div>
+      <div class="toolbar">
       <select data-ft><option value="">Recibidos y emitidos</option><option value="recibido" ${filtroTipo === 'recibido' ? 'selected' : ''}>Sólo recibidos</option><option value="emitido" ${filtroTipo === 'emitido' ? 'selected' : ''}>Sólo emitidos</option></select>
       <select data-fe>${[['pendientes', 'Pendientes'], ['todos', 'Todos'], ['en_cartera', 'En cartera'], ['depositado', 'Depositado'], ['endosado', 'Endosado'], ['cobrado', 'Cobrado'], ['rechazado', 'Rechazado'], ['anulado', 'Anulado'], ['emitido', 'Emitido'], ['debitado', 'Debitado']].map(([v, l]) => `<option value="${v}" ${filtroEstado === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${botonesExport('ch')}</div>
       <div class="card" style="margin-bottom:12px"><h3>Vencimientos de este mes</h3>${tabla([{ k: 'pago', label: 'Fecha de pago', fmt: fecha }, { k: 'tipo', label: 'A cobrar o a pagar', fmt: (v) => (v === 'recibido' ? badge('A cobrar', 'ok') : badge('A pagar', 'err')) }, { k: 'numero', label: 'N.º' }, { k: 'banco', label: 'Banco' }, { k: 'librador', label: 'Librador o beneficiario', fmt: (v, x) => esc(x.tipo === 'recibido' ? x.librador : x.beneficiario) }, { k: 'importe', label: 'Importe', num: true, fmt: m2 }], r.vencen_mes, { vacio: 'Nada que venza este mes.' })}</div>
@@ -498,6 +607,8 @@ function tabImpuestos(el) {
   }, { sinPeriodo: true });
 }
 
+VG.contab = { resumen: tabResumen, posicion: tabPosicion, compras: (el) => tabLibro(el, true), ventas: (el) => tabLibro(el, false), diario: tabDiario, mayor: tabMayor, balance: tabBalance, bienes: tabBienes,
+  bancos: tabBancos, cheques: tabCheques, prestamos: tabPrestamos, provincias: tabProvincias, plan: tabPlan, impuestos: tabImpuestos };
 VG.contabilidadTabs = [
   { label: 'Resumen', render: tabResumen }, { label: 'Posición mensual', render: tabPosicion }, { label: 'Libro IVA Compras', render: (el) => tabLibro(el, true) }, { label: 'Libro IVA Ventas', render: (el) => tabLibro(el, false) },
   { label: 'Libro diario', render: tabDiario }, { label: 'Mayor y saldos', render: tabMayor }, { label: 'Balance', render: tabBalance }, { label: 'Bienes de uso', render: tabBienes },

@@ -260,3 +260,4 @@ table.diario tr.as td{background:#f8fafc;border-top:2px solid var(--border)}
   .tabs::-webkit-scrollbar{display:none}
   .tabs>*{flex:0 0 auto}
 }
+.btn-cc{background:none;border:1px solid var(--border);border-radius:10px;font-size:11px;padding:1px 8px;color:var(--muted);cursor:pointer;margin-left:6px}.btn-cc:hover{color:var(--text);border-color:var(--muted)}
