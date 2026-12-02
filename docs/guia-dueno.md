@@ -27,11 +27,13 @@ Hay tres tipos de usuario:
 
 Cada versión nueva se publica en GitHub. Para instalarla:
 
-1. En tu PC abrí **cmd** y conectate al servidor:
+1. En tu PC abrí **cmd** o **PowerShell** y conectate al servidor. El SSH de DonWeb usa el **puerto 5099** (figura como "Puerto SSH" en el panel de DonWeb), por eso va `-p 5099`:
 
 ```
-ssh root@201.32.133.236
+ssh -p 5099 root@201.32.133.236
 ```
+
+Si dice "Connection timed out", casi siempre es porque falta el `-p 5099`. Para copiar archivos con scp el puerto va con P mayúscula: `scp -O -P 5099 archivo root@201.32.133.236:/root/`.
 
 2. Ya en el servidor (la línea empieza con `[root@vps…]#`), pegá:
 
