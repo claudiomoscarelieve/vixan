@@ -482,12 +482,13 @@ async function avisoArca(el) {
   const e = await VG.get('/api/arca/estado').catch(() => null);
   if (!e) return;
   if (!e.tiene_cert) el.insertAdjacentHTML('afterbegin', `<div class="note warn">Todavía no conectaste Vixan con ARCA. Hacelo en <a href="#configuracion">Configuración → Facturación electrónica (ARCA)</a>.</div>`);
+  else if (e.dias_vence !== null && e.dias_vence < 30) el.insertAdjacentHTML('afterbegin', `<div class="note ${e.dias_vence < 0 ? 'err' : 'warn'}">${e.dias_vence < 0 ? 'El certificado de ARCA está <b>vencido</b>: no se puede facturar.' : `El certificado de ARCA <b>vence en ${e.dias_vence} días</b>.`} Renovalo en <a href="#configuracion">Configuración → Facturación electrónica (ARCA)</a>: generá un pedido nuevo y cargá el certificado.</div>`);
   else if (e.ambiente === 'homologacion') el.insertAdjacentHTML('afterbegin', `<div class="note warn">Estás en <b>modo de prueba (homologación)</b>: los comprobantes no tienen validez fiscal. Pasá a producción en Configuración cuando esté todo probado.</div>`);
 }
 function resultadoFacturacion(r) {
   const ok = r.filter((x) => x.ok), mal = r.filter((x) => !x.ok);
   VG.modal({ title: 'Resultado de la facturación', body: `<p><b>${ok.length}</b> emitidas · <b>${mal.length}</b> con problemas</p>
-    <div class="table-wrap"><table class="t wrap"><thead><tr><th>Pedido</th><th>Resultado</th></tr></thead><tbody>${r.map((x) => `<tr><td>${esc(x.pedido)}</td><td>${x.ok ? `${badge('Factura ' + x.tipo, 'ok')} ${esc(x.factura)} · CAE ${esc(x.cae)}` : `<span style="color:var(--err)">${esc(x.error)}</span>`}</td></tr>`).join('')}</tbody></table></div>` });
+    <div class="table-wrap"><table class="t wrap"><thead><tr><th>Pedido</th><th>Resultado</th></tr></thead><tbody>${r.map((x) => `<tr><td>${esc(x.pedido)}</td><td>${x.ok ? `${badge('Factura ' + x.tipo, 'ok')} ${esc(x.factura)} · CAE ${esc(x.cae)}${x.aviso ? `<div class="small muted">${esc(x.aviso)}</div>` : ''}` : `<span style="color:var(--err)">${esc(x.error)}</span>`}</td></tr>`).join('')}</tbody></table></div>` });
 }
 async function renderComprobantes(el) {
   const box = VG.h('<div></div>'); el.appendChild(box);
@@ -509,32 +510,135 @@ async function renderComprobantes(el) {
   }
 }
 
+// Asistente de vinculación con ARCA: cada ambiente (prueba y producción) tiene su clave y su certificado
+let ARCA_VISTA = null;
+const ICONO_DIAG = { ok: '✅', aviso: '⚠️', error: '❌' };
+function pasosArca(amb) {
+  const prueba = amb === 'homologacion';
+  return {
+    preparar: prueba
+      ? `<ol class="small"><li>Entrá a <b>arca.gob.ar</b> con la <b>clave fiscal de la persona</b> (nivel 3 o más). WSASS no se puede usar con la clave de una empresa: si facturás como empresa, entrá con tu CUIT personal y después elegís a la empresa como representada.</li>
+         <li>Abrí <b>Administrador de Relaciones de Clave Fiscal</b> → <b>Adherir servicio</b> → ARCA → Servicios interactivos → <b>WSASS - Autogestión Certificados Homologación</b>. Confirmá.</li>
+         <li>Cerrá la sesión y volvé a entrar: WSASS aparece en tu lista de servicios.</li></ol>`
+      : `<ol class="small"><li>Entrá a <b>arca.gob.ar</b> con la clave fiscal (nivel 3 o más) del titular, o de quien administre la empresa.</li>
+         <li>Fijate que en tu lista de servicios estén <b>Administración de Certificados Digitales</b> y <b>Administrador de Relaciones de Clave Fiscal</b>. Si falta el primero, adherilo desde el Administrador de Relaciones → Adherir servicio → ARCA.</li></ol>`,
+    subir: prueba
+      ? `<ol class="small"><li>En <b>WSASS</b>, menú <b>Nuevo Certificado</b>: nombre <code>vixan</code>, y en "Solicitud de certificado en formato PKCS#10" pegá todo el contenido del archivo .csr (abrilo con el Bloc de notas).</li><li>Tocá <b>Crear DN y obtener certificado</b> y copiá el texto que aparece (desde <code>-----BEGIN CERTIFICATE-----</code> hasta el final).</li></ol>`
+      : `<ol class="small"><li>En <b>Administración de Certificados Digitales</b>, elegí el contribuyente (vos o la empresa) y tocá <b>Agregar alias</b>: alias <code>vixan</code>, subí el archivo .csr y tocá <b>Agregar</b>.</li><li>En la lista, tocá <b>Ver</b> en el alias vixan y descargá el certificado (.crt).</li></ol>`,
+    autorizar: prueba
+      ? `<ol class="small"><li>En <b>WSASS</b>, menú <b>Crear autorización a servicio</b>: elegí el certificado <code>vixan</code>, CUIT representado = el CUIT que factura, y servicio <b>wsfe - Facturación Electrónica</b>. Confirmá.</li><li>Repetí con el servicio <b>ws_sr_constancia_inscripcion - Consulta de Constancia de Inscripción</b> (para verificar los CUIT de tus clientes).</li></ol>`
+      : `<ol class="small"><li>En <b>Administrador de Relaciones de Clave Fiscal</b>, elegí el contribuyente y tocá <b>Nueva Relación</b> → <b>Buscar</b> → ARCA → WebServices → <b>Facturación Electrónica</b>. En "Representante" tocá <b>Buscar</b> y elegí el certificado (alias) <code>vixan</code>. Confirmá.</li><li>Repetí con el servicio <b>Consulta de Constancia de Inscripción</b> (para verificar los CUIT de tus clientes).</li></ol>`,
+    pv: `<ol class="small"><li>En ARCA, abrí <b>Administración de puntos de venta y domicilios</b> → <b>A/B/M de Puntos de venta</b> → <b>Agregar</b>.</li><li>Número: uno que no uses (por ejemplo 5). Sistema: <b>"Factura Electrónica - Monotributo - Web Services"</b> o <b>"RECE para aplicativo y web services"</b> si sos Responsable Inscripto. Domicilio: el de tu comercio.</li><li>Cargá ese número en <b>Datos de facturación → Punto de venta</b>. Las facturas en papel o del facturador en línea usan otro punto de venta.</li></ol>`,
+  };
+}
 async function renderArca(el) {
   const e = await VG.get('/api/arca/estado');
-  const paso = (n, titulo, hecho, cuerpo) => `<div class="card" style="margin-bottom:12px;${hecho ? 'border-left:3px solid var(--ok)' : ''}"><h3>${hecho ? '✅' : n + '.'} ${titulo}</h3>${cuerpo}</div>`;
-  const datosOk = e.cuit && e.razon_social && e.punto_venta;
-  const homo = e.ambiente === 'homologacion';
-  el.innerHTML = `
-    <div class="note">Para facturar con CAE, Vixan se conecta con ARCA usando un <b>certificado digital</b> a nombre de tu CUIT. Se hace una sola vez. ${homo ? 'Empezá en <b>modo de prueba</b> (homologación): los comprobantes no tienen validez fiscal.' : ''}</div>
-    <div class="card" style="margin-bottom:12px"><h3>Ambiente</h3><div class="toolbar" style="margin:0">
-      <select data-amb><option value="homologacion" ${homo ? 'selected' : ''}>Prueba (homologación)</option><option value="produccion" ${!homo ? 'selected' : ''}>Producción (facturas reales)</option></select>
-      ${homo ? badge('Modo prueba', 'warn') : badge('Producción', 'ok')}<span class="small muted">El certificado de prueba y el de producción son distintos: al cambiar de ambiente, repetí los pasos 2 y 3.</span></div></div>
-    ${paso(1, 'Datos fiscales', datosOk, datosOk ? `<div class="small">${esc(e.razon_social)} · CUIT ${esc(e.cuit)} · ${esc(e.condicion_iva || 'Responsable Inscripto')} · Punto de venta ${esc(e.punto_venta)}</div>` : '<div class="small">Completá razón social, CUIT y punto de venta en la pestaña <b>Datos de facturación</b>.</div>')}
-    ${paso(2, 'Pedido de certificado', e.tiene_clave, `<p class="small" style="margin-top:0">Vixan genera una clave privada (queda guardada en Vixan y nunca se muestra) y un archivo de pedido (.csr) para subir a ARCA.</p><button class="btn ${e.tiene_clave ? '' : 'primary'}" data-csr ${datosOk ? '' : 'disabled'}>${e.tiene_clave ? 'Generar uno nuevo' : 'Generar pedido de certificado'}</button> ${e.csr ? '<button class="btn" data-dlcsr>Descargar .csr otra vez</button>' : ''}
-      <ol class="small" style="margin-bottom:0">${homo
-        ? '<li>Entrá a arca.gob.ar con tu clave fiscal y abrí <b>WSASS – Autogestión Certificados Homologación</b> (si no lo ves, adherilo en "Administrador de Relaciones").</li><li>Elegí <b>Nuevo certificado</b>, poné un nombre (ej. vixan) y pegá el contenido del .csr.</li><li>Copiá el certificado que te devuelve y pegalo en el paso 3. En el mismo WSASS, creá la autorización para el servicio <b>wsfe</b>.</li>'
-        : '<li>Entrá a arca.gob.ar con tu clave fiscal y abrí <b>Administración de Certificados Digitales</b>.</li><li>Agregá un alias (ej. vixan), subí el .csr y descargá el certificado (.crt).</li>'}</ol>`)}
-    ${paso(3, 'Certificado de ARCA', e.tiene_cert, `${e.tiene_cert ? `<div class="small">Certificado "${esc(e.cert_cn)}" cargado · vence el ${date(e.cert_vence)}</div>` : ''}<div class="toolbar" style="margin-top:8px"><input type="file" data-crtfile accept=".crt,.pem,.cer,.txt" ${e.tiene_clave ? '' : 'disabled'}><span class="small muted">o pegalo:</span></div><textarea data-crt rows="3" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font-family:monospace;font-size:11px;padding:8px;border:1px solid var(--border);border-radius:8px" ${e.tiene_clave ? '' : 'disabled'}></textarea><div class="toolbar" style="margin-top:6px"><button class="btn primary" data-savecrt ${e.tiene_clave ? '' : 'disabled'}>Guardar certificado</button></div>`)}
-    ${homo ? '' : paso(4, 'Autorizar el certificado y el punto de venta', false, '<ol class="small" style="margin:0"><li>En ARCA, <b>Administrador de Relaciones de Clave Fiscal → Nueva relación</b> → ARCA → WebServices → <b>Facturación Electrónica</b>. Como representante elegí el certificado (alias) que creaste.</li><li>En <b>Administración de puntos de venta y domicilios</b>, creá un punto de venta del tipo <b>"Factura Electrónica – Web Services"</b> y cargá ese número en Datos de facturación.</li></ol>')}
-    ${paso(homo ? 4 : 5, 'Probar la conexión', false, `<button class="btn primary" data-probar ${e.tiene_cert ? '' : 'disabled'}>Probar conexión con ARCA</button><div data-res class="small" style="margin-top:8px"></div>`)}`;
-  const q = (s) => el.querySelector(s);
-  const bajar = (csr) => VG.download(`vixan-${String(e.cuit).replace(/\D/g, '')}.csr`, csr, 'application/pkcs10');
-  q('[data-amb]').onchange = async (ev) => { if (ev.target.value === 'produccion' && !VG.confirm('En producción las facturas son reales y tienen validez fiscal. ¿Cambiar a producción?')) { ev.target.value = 'homologacion'; return; } await VG.post('/api/arca/ambiente', { ambiente: ev.target.value }); renderArca(el); };
-  q('[data-csr]').onclick = async () => { if (e.tiene_cert && !VG.confirm('Generar un pedido nuevo reemplaza la clave actual: el certificado cargado deja de servir hasta que cargues el nuevo. ¿Seguir?')) return; try { const r = await VG.post('/api/arca/generar-csr', {}); bajar(r.csr); VG.toast('Pedido de certificado descargado'); renderArca(el); } catch (x) { VG.toast(x.message, true); } };
-  if (q('[data-dlcsr]')) q('[data-dlcsr]').onclick = () => bajar(e.csr);
+  const amb = ARCA_VISTA || e.ambiente;
+  const st = e.ambientes[amb];
+  const prueba = amb === 'homologacion';
+  const nombreAmb = (x) => (x === 'produccion' ? 'Producción' : 'Prueba');
+  const datosOk = !!(e.cuit && e.razon_social && e.punto_venta);
+  const diag = st.diagnostico;
+  const P = pasosArca(amb);
+  const pasos = [
+    { id: 'datos', titulo: 'Datos fiscales', hecho: datosOk, cuerpo: `${datosOk ? `<div class="small">${esc(e.razon_social)} · CUIT ${esc(e.cuit)} · ${esc(e.condicion_iva || 'Responsable Inscripto')} · Punto de venta ${esc(e.punto_venta)}</div>` : '<div class="small">Completá razón social, CUIT, condición frente al IVA y punto de venta en la pestaña <b>Datos de facturación</b>.</div>'}
+      ${st.tiene_cert ? '<button class="btn small" data-completar style="margin-top:8px" title="Trae razón social, condición frente al IVA y domicilio fiscal de tu constancia de inscripción">Completar con los datos de ARCA</button>' : ''}` },
+    { id: 'preparar', titulo: prueba ? 'Habilitar WSASS en ARCA (una sola vez)' : 'Preparar tu cuenta de ARCA', hecho: st.tiene_clave, cuerpo: P.preparar },
+    { id: 'csr', titulo: 'Pedido de certificado', hecho: st.tiene_clave, cuerpo: `<p class="small" style="margin-top:0">Vixan genera una clave privada (queda guardada en Vixan y nunca se muestra ni se descarga) y un archivo de pedido (.csr) para presentar en ARCA. ${prueba ? 'Este es el de prueba: el de producción se genera aparte.' : 'Este es el de producción: el de prueba es otro.'}</p>
+      <button class="btn ${st.tiene_clave ? '' : 'primary'}" data-csr ${datosOk ? '' : 'disabled'}>${st.tiene_clave ? 'Generar uno nuevo' : 'Generar pedido de certificado'}</button> ${st.csr ? '<button class="btn" data-dlcsr>Descargar el .csr otra vez</button>' : ''}${st.csr_generado ? ` <span class="small muted">generado el ${date(st.csr_generado)}</span>` : ''}` },
+    { id: 'cert', titulo: prueba ? 'Pedir el certificado en WSASS y cargarlo' : 'Pedir el certificado en ARCA y cargarlo', hecho: st.tiene_cert, cuerpo: `${P.subir}
+      ${st.tiene_cert ? `<div class="small" style="margin:6px 0">${badge('Cargado', 'ok')} "${esc(st.cert_cn)}"${st.cert_cuit ? ` · CUIT ${esc(st.cert_cuit)}` : ''} · vence el ${date(st.cert_vence)}${st.dias_vence < 30 ? ` ${badge(`vence en ${st.dias_vence} días`, 'warn')}` : ''}</div>` : ''}
+      <div class="toolbar" style="margin-top:8px"><input type="file" data-crtfile accept=".crt,.pem,.cer,.txt" ${st.tiene_clave ? '' : 'disabled'}><span class="small muted">o pegalo:</span></div>
+      <textarea data-crt rows="3" placeholder="-----BEGIN CERTIFICATE-----" style="width:100%;font-family:monospace;font-size:11px;padding:8px;border:1px solid var(--border);border-radius:8px" ${st.tiene_clave ? '' : 'disabled'}></textarea>
+      <div class="toolbar" style="margin-top:6px"><button class="btn primary" data-savecrt ${st.tiene_clave ? '' : 'disabled'}>Guardar certificado</button></div>` },
+    { id: 'autorizar', titulo: 'Autorizar los servicios', hecho: !!diag?.listo, cuerpo: P.autorizar },
+    ...(prueba ? [] : [{ id: 'pv', titulo: 'Punto de venta para Web Services', hecho: !!diag?.listo, cuerpo: P.pv }]),
+    { id: 'verificar', titulo: 'Verificar la conexión', hecho: !!diag?.listo, cuerpo: `<p class="small" style="margin-top:0">Revisa todo junto: datos, certificado, autorizaciones, punto de venta, numeración y tus datos en el padrón. Cada punto dice qué hacer si falla.</p>
+      <button class="btn primary" data-diag ${st.tiene_cert ? '' : 'disabled'}>Verificar ahora</button>${diag ? ` <span class="small muted">última verificación ${date(diag.fecha)} ${new Date(diag.fecha).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}: ${diag.listo ? 'todo bien' : `${diag.errores} problema(s)`}</span>` : ''}<div data-res style="margin-top:10px"></div>` },
+  ];
+  const hechos = pasos.filter((x) => x.hecho).length;
+  const primero = pasos.find((x) => !x.hecho)?.id;
+  const tarjetaAmb = (x) => { const a = e.ambientes[x]; const listo = a.diagnostico?.listo; return `<button class="card arca-amb ${x === amb ? 'sel' : ''}" data-ver="${x}"><div style="display:flex;justify-content:space-between;align-items:center"><b>${nombreAmb(x)}</b>${e.ambiente === x ? badge('Se factura acá', 'teal') : ''}</div><div class="small muted">${x === 'produccion' ? 'Facturas reales, con validez fiscal' : 'Para probar: las facturas no valen'}</div><div style="margin-top:6px">${listo ? badge('Conectado', 'ok') : a.tiene_cert ? badge('Falta verificar', 'warn') : a.tiene_clave ? badge('Falta el certificado', 'warn') : badge('Sin empezar')}${a.dias_vence !== null && a.dias_vence < 30 ? ` ${badge(`certificado vence en ${a.dias_vence} días`, 'err')}` : ''}</div></button>`; };
+  el.innerHTML = `<div class="note">Para facturar con CAE y verificar los CUIT de tus clientes, Vixan se conecta con ARCA con un <b>certificado digital</b> a nombre de tu CUIT. Se hace una vez por ambiente: primero en <b>Prueba</b> para practicar, después en <b>Producción</b>. Necesitás tu clave fiscal nivel 3.</div>
+    <div class="grid g2" style="margin-bottom:12px">${tarjetaAmb('homologacion')}${tarjetaAmb('produccion')}</div>
+    <div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><b>Pasos para ${nombreAmb(amb)}</b> <span class="small muted">${hechos} de ${pasos.length} listos</span></div>
+      ${e.ambiente === amb ? `<span class="small muted">Vixan factura en ${nombreAmb(amb).toLowerCase()}</span>` : `<button class="btn small ${amb === 'produccion' ? 'primary' : ''}" data-usar>Facturar en ${nombreAmb(amb).toLowerCase()}</button>`}</div>
+      <div class="arca-barra"><div style="width:${Math.round((hechos / pasos.length) * 100)}%"></div></div></div>
+    ${pasos.map((x, i) => `<details class="card arca-paso ${x.hecho ? 'hecho' : ''}" ${x.id === primero || (primero === 'preparar' && x.id === 'csr') || (x.id === 'verificar' && st.tiene_cert) ? 'open' : ''} style="margin-bottom:10px"><summary><span class="num">${x.hecho ? '✓' : i + 1}</span> ${x.titulo}</summary><div style="margin-top:8px">${x.cuerpo}</div></details>`).join('')}
+    <div class="card"><h3>Opciones</h3><label class="check"><input type="checkbox" data-verif ${e.verificar_receptor ? 'checked' : ''}> Antes de facturar a un CUIT, confirmar en el padrón de ARCA su condición frente al IVA</label><div class="small muted">Si no coincide con la ficha del cliente, manda ARCA (la factura sale con la letra correcta y la ficha se corrige). Evita los rechazos por condición del receptor (RG 5616). Necesita el servicio "Consulta de Constancia de Inscripción" autorizado.</div></div>`;
+  const q = (s2) => el.querySelector(s2);
+  const bajar = (csr) => VG.download(`vixan-${String(e.cuit).replace(/\D/g, '')}-${prueba ? 'prueba' : 'produccion'}.csr`, csr, 'application/pkcs10');
+  el.querySelectorAll('[data-ver]').forEach((b) => b.onclick = () => { ARCA_VISTA = b.dataset.ver; renderArca(el); });
+  q('[data-usar]')?.addEventListener('click', async () => {
+    if (amb === 'produccion' && !VG.confirm(`En producción las facturas son reales y tienen validez fiscal.${diag?.listo ? '' : ' Todavía no verificaste la conexión de producción.'} ¿Facturar en producción?`)) return;
+    await VG.post('/api/arca/ambiente', { ambiente: amb }); VG.toast(`Vixan factura en ${nombreAmb(amb).toLowerCase()}`); renderArca(el);
+  });
+  q('[data-completar]')?.addEventListener('click', async () => { try { const r = await VG.post('/api/arca/completar-datos'); settingsCache.v = null; VG.toast(`Datos completados: ${r.razon_social} · ${r.condicion_iva}`); renderArca(el); } catch (x) { VG.toast(x.message, true); } });
+  q('[data-csr]').onclick = async () => { if (st.tiene_cert && !VG.confirm(`Generar un pedido nuevo reemplaza la clave de ${nombreAmb(amb).toLowerCase()}: el certificado cargado deja de servir hasta que cargues el nuevo. ¿Seguir?`)) return; try { const r = await VG.post('/api/arca/generar-csr', { ambiente: amb }); bajar(r.csr); VG.toast('Pedido de certificado descargado'); renderArca(el); } catch (x) { VG.toast(x.message, true); } };
+  q('[data-dlcsr]')?.addEventListener('click', () => bajar(st.csr));
   q('[data-crtfile]').onchange = async (ev) => { const f = ev.target.files[0]; if (f) q('[data-crt]').value = await f.text(); };
-  q('[data-savecrt]').onclick = async () => { try { const r = await VG.post('/api/arca/certificado', { pem: q('[data-crt]').value }); VG.toast(`Certificado guardado · vence ${date(r.vence)}`); renderArca(el); } catch (x) { VG.toast(x.message, true); } };
-  q('[data-probar]').onclick = async () => { const res = q('[data-res]'); res.textContent = 'Conectando con ARCA…'; try { const r = await VG.post('/api/arca/probar'); res.innerHTML = `${badge('Conexión OK', 'ok')} Servidores de ARCA: ${esc(r.servidor.app)} · Punto de venta ${r.punto_venta} · Último número autorizado: ${Object.entries(r.ultimos).map(([k, v]) => `${k}: ${v}`).join(' · ')}`; } catch (x) { res.innerHTML = `<span style="color:var(--err)">${esc(x.message)}</span>`; } };
+  q('[data-savecrt]').onclick = async () => { try { const r = await VG.post('/api/arca/certificado', { pem: q('[data-crt]').value, ambiente: amb }); VG.toast(`Certificado guardado · vence ${date(r.vence)}`); renderArca(el); } catch (x) { VG.toast(x.message, true); } };
+  q('[data-verif]').onchange = async (ev) => { await VG.post('/api/arca/opciones', { verificar_receptor: ev.target.checked }); VG.toast('Guardado'); };
+  q('[data-diag]').onclick = async () => {
+    const res = q('[data-res]'); res.innerHTML = '<span class="small muted">Conectando con ARCA…</span>';
+    try {
+      const r = await VG.post('/api/arca/diagnostico', { ambiente: amb });
+      res.innerHTML = `<div class="note ${r.listo ? '' : 'warn'}" style="margin-bottom:8px">${r.listo ? `<b>Todo listo:</b> Vixan puede facturar en ${nombreAmb(amb).toLowerCase()}.${e.ambiente !== amb ? ' Tocá "Facturar en ' + nombreAmb(amb).toLowerCase() + '" arriba para usarlo.' : ''}` : '<b>Hay puntos para resolver.</b> Abajo dice qué hacer en cada uno.'}</div>
+        <table class="t foto">${r.items.map((x) => `<tr><td style="width:28px">${ICONO_DIAG[x.estado]}</td><td><b>${esc(x.titulo)}</b><div class="small">${esc(x.detalle)}</div>${x.ayuda ? `<div class="small muted">→ ${esc(x.ayuda)}</div>` : ''}</td></tr>`).join('')}</table>`;
+      setTimeout(() => renderArca(el).then(() => { const r2 = el.querySelector('[data-res]'); if (r2) r2.innerHTML = res.innerHTML; }), 50);
+    } catch (x) { res.innerHTML = `<span style="color:var(--err)">${esc(x.message)}</span>`; }
+  };
+}
+
+// ═════════════ Clientes y padrón de ARCA ═════════════
+const ESTADO_ARCA = { ok: ['Coincide', 'ok'], diferencias: ['Diferencias', 'warn'], inactivo: ['CUIT inactivo', 'err'], no_encontrado: ['No existe', 'err'], cuit_invalido: ['CUIT inválido', 'err'], dni: ['DNI', ''], sin_cuit: ['Sin CUIT', ''] };
+function estadoArcaCliente(r) {
+  const v = r.arca_verificacion; if (!v) return String(r.cuit || '').replace(/\D/g, '').length === 11 ? '<span class="small muted">sin verificar</span>' : '';
+  const [l, tono] = ESTADO_ARCA[v.estado] || [v.estado, ''];
+  return `<span title="${esc(v.detalle || '')} · ${date(v.fecha)}">${badge(l, tono)}</span>`;
+}
+async function verificarCliente(r, ctx) {
+  try {
+    const v = await VG.post(`/api/arca/clientes/${r.id}/verificar`, { forzar: true });
+    const a = v.arca || {};
+    const body = `<p>${badge((ESTADO_ARCA[v.estado] || [v.estado])[0], (ESTADO_ARCA[v.estado] || [])[1] || '')} ${esc(v.detalle)}</p>
+      ${a.nombre ? `<table class="t foto"><tr><td>Nombre en ARCA</td><td><b>${esc(a.nombre)}</b></td></tr><tr><td>Condición frente al IVA</td><td><b>${esc(a.condicion_iva)}</b>${a.monotributo ? ` · categoría ${esc(a.monotributo)}` : ''}</td></tr><tr><td>Estado del CUIT</td><td>${esc(a.estado_clave || '')}</td></tr>${a.domicilio ? `<tr><td>Domicilio fiscal</td><td>${esc([a.domicilio.direccion, a.domicilio.localidad, a.domicilio.cp, a.domicilio.provincia].filter(Boolean).join(', '))}</td></tr>` : ''}</table>` : ''}
+      ${v.diferencias?.length ? `<h3 style="margin-top:12px">Distinto de la ficha</h3><table class="t foto"><thead><tr><th>Dato</th><th>En Vixan</th><th>En ARCA</th></tr></thead>${v.diferencias.map((d) => `<tr><td>${esc(d.label)}</td><td>${esc(d.vixan || '(vacío)')}</td><td><b>${esc(d.arca)}</b></td></tr>`).join('')}</table>` : ''}`;
+    VG.modal({ title: `ARCA · ${r.nombre}`, body, ...(v.diferencias?.length ? { saveLabel: 'Usar los datos de ARCA', onSave: async () => { await VG.post(`/api/arca/clientes/${r.id}/verificar`, { aplicar: true }); VG.toast('Ficha corregida con los datos de ARCA'); ctx.reload(); } } : {}) });
+    ctx.reload();
+  } catch (x) { VG.toast(x.message, true); }
+}
+async function verificarClientesLote(ctx) {
+  const sel = [...(ctx.sel || [])];
+  const body = VG.h(`<div><p>${sel.length ? `Se verifican los <b>${sel.length}</b> clientes tildados.` : 'Se verifican los clientes con CUIT que todavía no se verificaron (de a 100 por vez).'}</p>
+    <label class="check"><input type="checkbox" data-ap> Corregir la ficha con los datos de ARCA (condición frente al IVA, razón social y, si falta, el domicilio)</label>
+    <label class="check"><input type="checkbox" data-fz> Volver a consultar también los ya verificados</label><div data-r class="small" style="margin-top:8px"></div></div>`);
+  VG.modal({ title: 'Verificar clientes en ARCA', body, saveLabel: 'Verificar', onSave: async () => {
+    const r = await VG.post('/api/arca/clientes/verificar', { ids: sel, aplicar: body.querySelector('[data-ap]').checked, forzar: body.querySelector('[data-fz]').checked });
+    const cuenta = {}; for (const x of r.resultados) { const k = x.error ? 'error' : x.estado; cuenta[k] = (cuenta[k] || 0) + 1; }
+    const err = r.resultados.find((x) => x.error);
+    VG.toast(`${r.resultados.length} verificados: ${Object.entries(cuenta).map(([k, n]) => `${(ESTADO_ARCA[k] || [k])[0].toLowerCase()} ${n}`).join(' · ')}${r.quedan ? ` · quedan ${r.quedan}: volvé a tocar Verificar` : ''}${err ? ` · ${err.error}` : ''}`, !!err);
+    ctx.reload();
+  } });
+}
+// En la ficha del cliente: buscar el CUIT en el padrón y completar los datos
+function buscarClienteEnArca(formEl) {
+  const inp = formEl.querySelector('[name=cuit]'); if (!inp) return;
+  const btn = VG.h('<button type="button" class="btn small" style="margin-top:4px" title="Trae nombre, condición frente al IVA y domicilio fiscal del padrón de ARCA">Buscar en ARCA</button>');
+  const msg = VG.h('<span class="small muted" style="margin-left:6px"></span>');
+  inp.insertAdjacentElement('afterend', btn); btn.insertAdjacentElement('afterend', msg);
+  const poner = (n, v) => { const x = formEl.querySelector(`[name=${n}]`); if (x && v) x.value = v; };
+  btn.onclick = async () => {
+    msg.textContent = 'Consultando ARCA…';
+    try {
+      const p = await VG.get(`/api/arca/padron/${encodeURIComponent(inp.value.replace(/\D/g, ''))}`);
+      if (!p.encontrado) { msg.textContent = 'ARCA no tiene una persona con ese CUIT.'; return; }
+      poner('razon_social', p.nombre); poner('condicion_iva', p.condicion_iva);
+      const nom = formEl.querySelector('[name=nombre]'); if (nom && !nom.value) nom.value = p.nombre;
+      if (p.domicilio) { if (!formEl.querySelector('[name=direccion]')?.value) poner('direccion', p.domicilio.direccion); if (!formEl.querySelector('[name=localidad]')?.value) poner('localidad', p.domicilio.localidad); if (!formEl.querySelector('[name=cp]')?.value) poner('cp', p.domicilio.cp); if (!formEl.querySelector('[name=zona]')?.value) poner('zona', p.domicilio.provincia); }
+      msg.innerHTML = `${esc(p.condicion_iva)}${p.estado_clave && !/^ACTIVO$/i.test(p.estado_clave) ? ` · <b style="color:var(--err)">CUIT ${esc(p.estado_clave.toLowerCase())}</b>` : ' · datos completados'}`;
+    } catch (x) { msg.textContent = x.message; }
+  };
 }
 
 // ═════════════ Configuración ═════════════
@@ -1098,7 +1202,12 @@ VG.MODULES = [
     { label: 'Cartera', crud: { canCreate: false, canDelete: false, canEdit: false, load: async () => { const [c, p] = await Promise.all([VG.get('/api/r/clientes'), VG.get('/api/r/pedidos')]); const pv = p.filter((x) => x.estado !== 'cancelado'); return c.map((cl) => { const mine = pv.filter((x) => x.cliente === cl.nombre).sort(byDateDesc()); const fact = sumBy(mine, 'total'); const deuda = sumBy(mine.filter((x) => x.pago === 'Pendiente'), 'total'); const primera = mine.length ? mine[mine.length - 1].fecha : null; const sem = primera ? Math.max(1, (Date.now() - new Date(primera)) / 6048e5) : 1; return { ...cl, compras: mine.length, facturado: fact, ticket: mine.length ? fact / mine.length : 0, deuda, ultima: mine[0]?.fecha, unid_sem: Math.round(sumBy(mine, (x) => (x.items || []).reduce((a, i) => a + i.cantidad, 0)) / sem * 10) / 10, frecuencia: mine.length > 1 ? Math.round(sem * 7 / mine.length) : null }; }).sort((a, b) => b.facturado - a.facturado); },
       filters: [{ k: 'canal', label: 'Canal' }, { k: 'vendedor', label: 'Vendedor' }], columns: [{ k: 'nombre', label: 'Cliente', fmt: (v) => `<b>${esc(v)}</b>` }, { k: 'cuit', label: 'Identificación' }, { k: 'compras', label: 'Compras', num: true }, { k: 'facturado', label: 'Facturado', fmt: money, num: true }, { k: 'ticket', label: 'Ticket', fmt: money, num: true }, { k: 'deuda', label: 'Cuenta corriente', num: true, fmt: (v) => (v ? `<b style="color:var(--err)">${money(v)}</b>` : '—') }, { k: 'ultima', label: 'Última compra', fmt: date }, { k: 'unid_sem', label: 'Unid./semana', num: true }, { k: 'frecuencia', label: 'Frecuencia', num: true, fmt: (v) => (v ? `cada ${v} días` : '—') }, { k: 'vendedor', label: 'Vendedor' }, { k: 'canal', label: 'Canal' }, { k: 'etiquetas', label: 'Etiquetas', fmt: (v) => (v || []).map((e) => badge(e, 'teal')).join(' ') }],
       footer: totalFoot(['facturado', 'deuda']) } },
-    { label: 'Datos de clientes', crud: { entity: 'clientes', singular: 'cliente', newLabel: '+ Agregar cliente', filters: [{ k: 'zona', label: 'Zona' }, { k: 'condicion_iva', label: 'Cond. IVA' }, { k: 'origen', label: 'Origen' }], columns: [{ k: 'nombre', label: 'Nombre' }, { k: 'razon_social', label: 'Razón social' }, { k: 'cuit', label: 'CUIT/DNI' }, { k: 'condicion_iva', label: 'Cond. IVA', fmt: (v) => esc(v || 'Consumidor Final') }, { k: 'direccion', label: 'Dirección' }, { k: 'zona', label: 'Zona / Prov.' }, { k: 'telefono', label: 'Teléfono' }, { k: 'email', label: 'Email' }],
+    { label: 'Datos de clientes', crud: { entity: 'clientes', singular: 'cliente', newLabel: '+ Agregar cliente', filters: [{ k: 'zona', label: 'Zona' }, { k: 'condicion_iva', label: 'Cond. IVA' }, { k: 'origen', label: 'Origen' }],
+      chips: { options: [['sin', 'Sin verificar'], ['ok', 'Coinciden con ARCA'], ['dif', 'Con diferencias'], ['mal', 'CUIT con problemas']], match: (r, v) => { const e = r.arca_verificacion?.estado; return v === 'sin' ? String(r.cuit || '').replace(/\D/g, '').length === 11 && !e : v === 'ok' ? e === 'ok' : v === 'dif' ? e === 'diferencias' : v === 'mal' ? ['inactivo', 'no_encontrado', 'cuit_invalido'].includes(e) : true; } },
+      toolbar: (ctx) => [{ label: 'Verificar en ARCA', onClick: () => verificarClientesLote(ctx) }],
+      rowActions: (r, ctx) => (String(r.cuit || '').replace(/\D/g, '').length === 11 ? [{ label: 'Verificar en ARCA', onClick: () => verificarCliente(r, ctx) }] : []),
+      onFormOpen: buscarClienteEnArca,
+      columns: [{ k: 'nombre', label: 'Nombre' }, { k: 'razon_social', label: 'Razón social' }, { k: 'cuit', label: 'CUIT/DNI' }, { k: 'condicion_iva', label: 'Cond. IVA', fmt: (v) => esc(v || 'Consumidor Final') }, { k: 'arca', label: 'ARCA', get: (r) => r.arca_verificacion?.estado || '', fmt: (v, r) => estadoArcaCliente(r) }, { k: 'direccion', label: 'Dirección' }, { k: 'zona', label: 'Zona / Prov.' }, { k: 'telefono', label: 'Teléfono' }, { k: 'email', label: 'Email' }],
       form: [{ k: 'nombre', label: 'Nombre', required: true }, { k: 'razon_social', label: 'Razón social' }, { k: 'cuit', label: 'CUIT/DNI' }, { k: 'condicion_iva', label: 'Condición frente al IVA', type: 'select', options: COND_IVA }, { k: 'telefono', label: 'Teléfono' }, { k: 'email', label: 'Email' }, { k: 'direccion', label: 'Dirección' }, { k: 'localidad', label: 'Localidad' }, { k: 'cp', label: 'CP' }, { k: 'zona', label: 'Zona / Provincia' }, { k: 'canal', label: 'Canal', type: 'select', options: ['Minorista', 'Mayorista', 'Gastronomía'] }, { k: 'vendedor', label: 'Vendedor' }, { k: 'etiquetas', label: 'Etiquetas', type: 'tags' }] } },
     { label: 'Canales', crud: { entity: 'canales', columns: [{ k: 'nombre', label: 'Canal' }], form: [{ k: 'nombre', label: 'Nombre' }], newLabel: '+ Nuevo canal' } },
   ] },

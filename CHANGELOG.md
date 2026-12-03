@@ -4,6 +4,21 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.18.0 — 03/12/2026
+**Conexión con ARCA**:
+- **Asistente paso a paso** en Configuración → Facturación electrónica (ARCA), con una tarjeta por ambiente (prueba y producción), barra de avance e instrucciones para cada paso.
+- **Un certificado por ambiente**: prueba y producción se guardan por separado y se pasa de uno al otro sin rehacer nada. Los datos de antes se migran solos.
+- Vixan avisa si un certificado es del ambiente equivocado.
+- **Verificar la conexión**: diagnóstico que revisa datos, certificado (vigencia y CUIT), servidores, autorización para facturar, punto de venta habilitado para Web Services (FEParamGetPtosVenta), numeración y padrón, y dice qué hacer en cada punto.
+- **Completar con los datos de ARCA**: trae razón social, condición y domicilio fiscal de la constancia de inscripción propia.
+- **Aviso de vencimiento del certificado**, 30 días antes, en Facturación.
+
+**Padrón de ARCA (Constancia de Inscripción, ws_sr_constancia_inscripcion)**:
+- **Buscar en ARCA** en la ficha del cliente y en la factura manual.
+- **Clientes → Datos de clientes**: columna ARCA con el estado, filtros, verificación por cliente con "Usar los datos de ARCA" y verificación en lote de a 100.
+- **Al facturar**: la condición del receptor se confirma en el padrón. Si no coincide, se usa la de ARCA y se corrige la ficha. No se factura a un CUIT inactivo. Se puede apagar.
+- Consultas guardadas 30 días. Sin el servicio autorizado, se factura igual.
+
 ## 1.17.0 — 02/12/2026
 **Contabilidad completa como OnBox**:
 - **Menú nuevo**: grupo **Contabilidad** (Libro diario, Mayor y saldos, Balance, Bienes de uso, Libros de IVA con Resumen, Posición mensual, Libros IVA Compras y Ventas, Provincias y Tipos de impuesto, y Plan de cuentas) y grupo **Flujo de caja** (Caja y movimientos, Bancos, Cheques, Préstamos).

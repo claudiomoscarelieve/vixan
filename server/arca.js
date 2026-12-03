@@ -9,9 +9,12 @@ const http = require('http');
 const store = require('./db');
 
 const URLS = {
-  homologacion: { wsaa: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx' },
-  produccion: { wsaa: 'https://wsaa.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://servicios1.afip.gov.ar/wsfev1/service.asmx' },
+  homologacion: { wsaa: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx', padron: 'https://awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA5' },
+  produccion: { wsaa: 'https://wsaa.afip.gov.ar/ws/services/LoginCms', wsfe: 'https://servicios1.afip.gov.ar/wsfev1/service.asmx', padron: 'https://aws.afip.gov.ar/sr-padron/webservices/personaServiceA5' },
 };
+// Servicios de ARCA que usa Vixan (nombre para el WSAA)
+const SERVICIOS = { wsfe: 'wsfe', padron: 'ws_sr_constancia_inscripcion' };
+const AMBIENTES = ['homologacion', 'produccion'];
 const urlDe = (amb, svc) => process.env[`ARCA_${svc.toUpperCase()}_URL`] || URLS[amb][svc];
 
 // Tipos de comprobante (tabla de ARCA)
@@ -33,10 +36,25 @@ const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const soloDigitos = (s) => String(s || '').replace(/\D/g, '');
 const fiscal = (t) => store.getSettings(t).facturacion || {};
 const arcaCfg = (t) => store.getSettings(t).arca || {};
-const secretos = (t) => store.getSettings(t).arca_secret || {};
+const ambienteDe = (t, amb) => (AMBIENTES.includes(amb) ? amb : arcaCfg(t).ambiente || 'homologacion');
+// Cada ambiente tiene su propia clave y su propio certificado (el de prueba y el de producción son distintos):
+// se guardan aparte para poder pasar de uno al otro sin rehacer nada. Los datos viejos (un solo juego) se migran solos.
+function migrar(t) {
+  const st = store.getSettings(t);
+  if (!st.arca_secret || st.arca_secret_homologacion || st.arca_secret_produccion) return;
+  const amb = (st.arca || {}).ambiente || 'homologacion';
+  store.setSetting(t, `arca_secret_${amb}`, st.arca_secret);
+  const a = st.arca || {};
+  store.setSetting(t, 'arca', { ...a, certs: { ...(a.certs || {}), [amb]: { tiene_clave: !!a.tiene_clave, tiene_cert: !!a.tiene_cert, cert_vence: a.cert_vence || null, cert_cn: a.cert_cn || null, cert_cuit: null, csr_generado: a.csr_generado || null } } });
+  store.setSetting(t, 'arca_secret', null);
+}
+const secretos = (t, amb) => { migrar(t); return store.getSettings(t)[`arca_secret_${ambienteDe(t, amb)}`] || {}; };
+const certInfo = (t, amb) => { migrar(t); return (arcaCfg(t).certs || {})[ambienteDe(t, amb)] || {}; };
+function guardarCertInfo(t, amb, datos) { const a = arcaCfg(t); store.setSetting(t, 'arca', { ...a, certs: { ...(a.certs || {}), [amb]: { ...((a.certs || {})[amb] || {}), ...datos } } }); }
 
 // ───────────── Certificado ─────────────
-function generarCSR(t, { alias = 'vixan' } = {}) {
+function generarCSR(t, { alias = 'vixan', ambiente } = {}) {
+  const amb = ambienteDe(t, ambiente);
   const f = fiscal(t);
   const cuit = soloDigitos(f.cuit);
   if (!cuitValido(cuit)) throw new Error('El CUIT de Datos de facturación no es válido: revisalo');
@@ -52,26 +70,32 @@ function generarCSR(t, { alias = 'vixan' } = {}) {
   ]);
   csr.sign(keys.privateKey, forge.md.sha256.create());
   const csrPem = forge.pki.certificationRequestToPem(csr);
-  // La clave nueva reemplaza a la anterior: el certificado viejo deja de servir
-  store.setSetting(t, 'arca_secret', { private_key: forge.pki.privateKeyToPem(keys.privateKey), cert: null, csr: csrPem });
-  store.setSetting(t, 'arca', { ...arcaCfg(t), tiene_clave: true, tiene_cert: false, cert_vence: null, cert_cn: null, csr_generado: new Date().toISOString() });
-  borrarTA(t);
-  return { csr: csrPem, archivo: `vixan-${cuit}.csr` };
+  // La clave nueva reemplaza a la anterior de ESE ambiente: su certificado viejo deja de servir
+  store.setSetting(t, `arca_secret_${amb}`, { private_key: forge.pki.privateKeyToPem(keys.privateKey), cert: null, csr: csrPem });
+  guardarCertInfo(t, amb, { tiene_clave: true, tiene_cert: false, cert_vence: null, cert_cn: null, cert_cuit: null, csr_generado: new Date().toISOString() });
+  borrarTA(t, amb);
+  return { csr: csrPem, archivo: `vixan-${cuit}-${amb === 'produccion' ? 'produccion' : 'prueba'}.csr`, ambiente: amb };
 }
 
-function guardarCertificado(t, pem) {
-  const s = secretos(t);
-  if (!s.private_key) throw new Error('Primero generá el pedido de certificado (CSR) desde Vixan');
+function guardarCertificado(t, pem, ambiente) {
+  const amb = ambienteDe(t, ambiente);
+  const s = secretos(t, amb);
+  if (!s.private_key) throw new Error(`Primero generá el pedido de certificado (CSR) de ${amb === 'produccion' ? 'producción' : 'prueba'} desde Vixan`);
   let cert;
   try { cert = forge.pki.certificateFromPem(String(pem).trim()); } catch { throw new Error('El archivo no es un certificado válido (.crt / .pem)'); }
   const key = forge.pki.privateKeyFromPem(s.private_key);
-  if (cert.publicKey.n.compareTo(key.n) !== 0) throw new Error('Este certificado no corresponde a la clave generada en Vixan. Descargá el que ARCA emitió para el último CSR.');
+  if (cert.publicKey.n.compareTo(key.n) !== 0) throw new Error(`Este certificado no corresponde al último pedido (.csr) de ${amb === 'produccion' ? 'producción' : 'prueba'} generado en Vixan. Descargá el que ARCA emitió para ese pedido.`);
   if (cert.validity.notAfter < new Date()) throw new Error('El certificado está vencido');
-  store.setSetting(t, 'arca_secret', { ...s, cert: forge.pki.certificateToPem(cert) });
+  const emisor = cert.issuer.getField('CN')?.value || '';
+  if (amb === 'produccion' && /homo|test|prueba/i.test(emisor)) throw new Error('Este es un certificado de prueba (homologación): para producción hay que pedirlo en "Administración de Certificados Digitales".');
+  if (amb === 'homologacion' && emisor && !/homo|test|prueba/i.test(emisor) && /computadores/i.test(emisor)) throw new Error('Este parece un certificado de producción: para el ambiente de prueba se pide en WSASS.');
+  store.setSetting(t, `arca_secret_${amb}`, { ...s, cert: forge.pki.certificateToPem(cert) });
   const cn = cert.subject.getField('CN')?.value || '';
-  store.setSetting(t, 'arca', { ...arcaCfg(t), tiene_cert: true, cert_vence: cert.validity.notAfter.toISOString(), cert_cn: cn });
-  borrarTA(t);
-  return { vence: cert.validity.notAfter.toISOString(), cn };
+  const serie = cert.subject.attributes.find((a) => a.type === '2.5.4.5')?.value || '';
+  guardarCertInfo(t, amb, { tiene_cert: true, cert_vence: cert.validity.notAfter.toISOString(), cert_cn: cn, cert_cuit: soloDigitos(serie) || null });
+  borrarTA(t, amb);
+  store.setSetting(t, `arca_padron_no_autorizado_${amb}`, null);
+  return { vence: cert.validity.notAfter.toISOString(), cn, ambiente: amb };
 }
 
 // ───────────── HTTP / SOAP ─────────────
@@ -103,18 +127,18 @@ function tag(xml, nombre) { const m = String(xml).match(new RegExp(`<(?:\\w+:)?$
 function tags(xml, nombre) { return [...String(xml).matchAll(new RegExp(`<(?:\\w+:)?${nombre}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?${nombre}>`, 'g'))].map((m) => m[1]); }
 
 // ───────────── WSAA (login) ─────────────
-const taKey = (t) => `arca_ta_${arcaCfg(t).ambiente || 'homologacion'}`;
-function borrarTA(t) { for (const a of ['homologacion', 'produccion']) store.setSetting(t, `arca_ta_${a}`, null); }
+const taKey = (t, servicio = 'wsfe', amb) => `arca_ta_${ambienteDe(t, amb)}${servicio === 'wsfe' ? '' : `_${servicio}`}`;
+function borrarTA(t, amb) { for (const a of amb ? [amb] : AMBIENTES) for (const sv of Object.keys(SERVICIOS)) store.setSetting(t, taKey(t, sv, a), null); }
 function isoAR(ms) { return new Date(ms - 3 * 3600000).toISOString().slice(0, 19) + '-03:00'; }
 
-async function login(t) {
-  const amb = arcaCfg(t).ambiente || 'homologacion';
-  const cache = store.getSettings(t)[taKey(t)];
+async function login(t, servicio = 'wsfe', ambiente) {
+  const amb = ambienteDe(t, ambiente);
+  const cache = store.getSettings(t)[taKey(t, servicio, amb)];
   if (cache?.token && new Date(cache.expira).getTime() - Date.now() > 10 * 60000) return cache;
-  const s = secretos(t);
-  if (!s.private_key || !s.cert) throw new Error('Falta el certificado de ARCA: completá los pasos en Configuración → Facturación electrónica');
+  const s = secretos(t, amb);
+  if (!s.private_key || !s.cert) throw new Error(`Falta el certificado de ARCA de ${amb === 'produccion' ? 'producción' : 'prueba'}: completá los pasos en Configuración → Facturación electrónica (ARCA)`);
   const ahora = Date.now();
-  const tra = `<?xml version="1.0" encoding="UTF-8"?><loginTicketRequest version="1.0"><header><uniqueId>${Math.floor(ahora / 1000)}</uniqueId><generationTime>${isoAR(ahora - 10 * 60000)}</generationTime><expirationTime>${isoAR(ahora + 10 * 60000)}</expirationTime></header><service>wsfe</service></loginTicketRequest>`;
+  const tra = `<?xml version="1.0" encoding="UTF-8"?><loginTicketRequest version="1.0"><header><uniqueId>${Math.floor(ahora / 1000)}</uniqueId><generationTime>${isoAR(ahora - 10 * 60000)}</generationTime><expirationTime>${isoAR(ahora + 10 * 60000)}</expirationTime></header><service>${SERVICIOS[servicio]}</service></loginTicketRequest>`;
   const cert = forge.pki.certificateFromPem(s.cert);
   const p7 = forge.pkcs7.createSignedData();
   p7.content = forge.util.createBuffer(tra, 'utf8');
@@ -126,23 +150,28 @@ async function login(t) {
   let resp;
   try { resp = await soap(urlDe(amb, 'wsaa'), '', xml); } catch (e) {
     if (/ya posee un TA valido/i.test(e.message)) throw new Error('ARCA dice que ya hay una sesión abierta para este certificado (pasa si se pidió desde otro sistema). Esperá unos minutos y volvé a probar.');
-    if (/Computador no autorizado|no autorizado a acceder/i.test(e.message)) throw new Error('El certificado no está autorizado para facturar: en ARCA, Administrador de Relaciones → Nueva relación → servicio "Facturación electrónica" (wsfe) para este certificado.');
+    if (/Computador no autorizado|no autorizado a acceder|no aparece en la lista de relaciones/i.test(e.message)) {
+      const err = new Error(servicio === 'padron'
+        ? 'El certificado no está autorizado para consultar el padrón: en ARCA, Administrador de Relaciones → Nueva relación → servicio "Consulta de Constancia de Inscripción" (ws_sr_constancia_inscripcion) para este certificado.'
+        : 'El certificado no está autorizado para facturar: en ARCA, Administrador de Relaciones → Nueva relación → servicio "Facturación electrónica" (wsfe) para este certificado.');
+      err.noAutorizado = true; throw err;
+    }
     throw e;
   }
   const ret = unesc(tag(resp, 'loginCmsReturn') || '');
   const ta = { token: tag(ret, 'token'), sign: tag(ret, 'sign'), expira: tag(ret, 'expirationTime') };
   if (!ta.token) throw new Error('ARCA no devolvió el token de acceso');
-  store.setSetting(t, taKey(t), ta);
+  store.setSetting(t, taKey(t, servicio, amb), ta);
   return ta;
 }
 
 // ───────────── WSFEv1 ─────────────
 const NS = 'http://ar.gov.afip.dif.FEV1/';
-async function wsfe(t, metodo, cuerpo = '', conAuth = true) {
-  const amb = arcaCfg(t).ambiente || 'homologacion';
+async function wsfe(t, metodo, cuerpo = '', conAuth = true, ambiente) {
+  const amb = ambienteDe(t, ambiente);
   let auth = '';
   if (conAuth) {
-    const ta = await login(t);
+    const ta = await login(t, 'wsfe', amb);
     auth = `<ar:Auth><ar:Token>${ta.token}</ar:Token><ar:Sign>${ta.sign}</ar:Sign><ar:Cuit>${soloDigitos(fiscal(t).cuit)}</ar:Cuit></ar:Auth>`;
   }
   const xml = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ar="${NS}"><soapenv:Header/><soapenv:Body><ar:${metodo}>${auth}${cuerpo}</ar:${metodo}></soapenv:Body></soapenv:Envelope>`;
@@ -150,12 +179,12 @@ async function wsfe(t, metodo, cuerpo = '', conAuth = true) {
   const errores = tags(tag(resp, 'Errors') || '', 'Err').map((e) => `${tag(e, 'Code')}: ${unesc(tag(e, 'Msg'))}`);
   return { resp, errores };
 }
-async function estadoServidor(t) {
-  const { resp } = await wsfe(t, 'FEDummy', '', false);
+async function estadoServidor(t, amb) {
+  const { resp } = await wsfe(t, 'FEDummy', '', false, amb);
   return { app: tag(resp, 'AppServer'), db: tag(resp, 'DbServer'), auth: tag(resp, 'AuthServer') };
 }
-async function ultimoAutorizado(t, ptoVta, cbteTipo) {
-  const { resp, errores } = await wsfe(t, 'FECompUltimoAutorizado', `<ar:PtoVta>${ptoVta}</ar:PtoVta><ar:CbteTipo>${cbteTipo}</ar:CbteTipo>`);
+async function ultimoAutorizado(t, ptoVta, cbteTipo, amb) {
+  const { resp, errores } = await wsfe(t, 'FECompUltimoAutorizado', `<ar:PtoVta>${ptoVta}</ar:PtoVta><ar:CbteTipo>${cbteTipo}</ar:CbteTipo>`, true, amb);
   if (errores.length) throw new Error(`ARCA: ${errores.join(' · ')}`);
   return Number(tag(resp, 'CbteNro')) || 0;
 }
@@ -358,11 +387,19 @@ async function facturarPedidos(t, ids) {
     if (p.estado === 'cancelado') { out.push({ pedido: p.numero, ok: false, error: 'Pedido cancelado' }); continue; }
     const c = datosCliente(t, p);
     try {
+      // La condición del receptor se confirma con el padrón: si no coincide, manda ARCA (evita el rechazo por RG 5616)
+      const corr = await condicionSegunPadron(t, c.cuitODni, c.condReceptor);
+      if (corr) {
+        c.condReceptor = corr.cond;
+        const cli = (p.cliente_id && store.get(t, 'clientes', p.cliente_id)) || store.list(t, 'clientes').find((x) => x.nombre === p.cliente);
+        if (cli) store.update(t, 'clientes', cli.id, { condicion_iva: corr.ahora, ...(corr.cond !== 5 && corr.nombre && !cli.razon_social ? { razon_social: corr.nombre } : {}) });
+        if (corr.cond !== 5 && corr.nombre) c.cliente = corr.nombre;
+      }
       const letra = letraPara(t, c.condReceptor);
       const f = await emitir(t, { letra, total: p.total, alicuota: Number(fiscal(t).alicuota_default) || 21, condReceptor: c.condReceptor, cuitODni: c.cuitODni,
         percepcion: (calc) => calcularPercepcion(t, { letra, condReceptor: c.condReceptor, plataforma: p.plataforma, items: p.items, calc }) });
       const reg = store.create(t, 'facturas', { ...f, pedido: p.numero, pedido_id: p.id, cliente: c.cliente, domicilio: c.domicilio, plataforma: p.plataforma, items: p.items || [] });
-      out.push({ pedido: p.numero, ok: true, factura: reg.numero, tipo: reg.tipo, cae: reg.cae });
+      out.push({ pedido: p.numero, ok: true, factura: reg.numero, tipo: reg.tipo, cae: reg.cae, ...(corr ? { aviso: `Condición del cliente corregida según ARCA: ${corr.antes} → ${corr.ahora}` } : {}) });
     } catch (e) {
       out.push({ pedido: p.numero, ok: false, error: e.message });
       if (/certificado|Falta el punto|conectar con ARCA|no respondió|sesión abierta/.test(e.message)) break; // error general: no insistir con los demás
@@ -373,7 +410,9 @@ async function facturarPedidos(t, ids) {
 // Factura manual (sin pedido): líneas con precio NETO, alícuota por línea e impuestos internos.
 // tipo: 'auto' (la letra sale sola) o un tipo concreto (A, B, C, NC A…, ND B…). Las NC/ND necesitan el comprobante asociado.
 async function facturaManual(t, b) {
-  const condReceptor = Number(b.cond_iva_receptor) || 5;
+  let condReceptor = Number(b.cond_iva_receptor) || 5;
+  const corr = b.tipo && b.tipo !== 'auto' ? null : await condicionSegunPadron(t, b.cuit, condReceptor);
+  if (corr) { condReceptor = corr.cond; if (corr.cond !== 5 && corr.nombre) b.cliente = corr.nombre; }
   let items = (b.items || []).filter((i) => (i.nombre || i.sku) && Number(i.cantidad) > 0);
   let lineas;
   if (items.length && items.some((i) => i.neto !== undefined || i.alicuota !== undefined || i.imp_int !== undefined)) {
@@ -401,7 +440,7 @@ async function facturaManual(t, b) {
     percepcion: (calc) => calcularPercepcion(t, { letra, condReceptor, plataforma: 'Venta directa', items, calc, forzar }) });
   const reg = store.create(t, 'facturas', { ...f, cliente: b.cliente || 'Consumidor final', domicilio: b.domicilio || '', items, manual: true, ...(b._asociado ? { asociada: b._asociado.numero, asociada_id: b._asociado.id } : {}) });
   if (b._asociado && letra.startsWith('NC')) registrarNC(t, b._asociado, reg);
-  return reg;
+  return corr ? { ...reg, aviso: `Condición del cliente corregida según ARCA: ${corr.antes} → ${corr.ahora}` } : reg;
 }
 // Suma lo acreditado a la factura original y la marca anulada cuando la NC cubre todo
 function registrarNC(t, orig, nc) {
@@ -501,20 +540,207 @@ async function faltantes(t, { desde, hasta, consultarArca = true } = {}) {
   return { faltan, avisos, controlados: grupos.size };
 }
 
-async function probar(t) {
+// Puntos de venta habilitados para Web Services (FEParamGetPtosVenta). En homologación ARCA suele no devolver ninguno.
+async function puntosDeVenta(t, amb) {
+  const { resp, errores } = await wsfe(t, 'FEParamGetPtosVenta', '', true, amb);
+  const lista = tags(tag(resp, 'ResultGet') || '', 'PtoVenta').map((x) => ({ nro: Number(tag(x, 'Nro')), tipo: tag(x, 'EmisionTipo') || '', bloqueado: /^S/i.test(tag(x, 'Bloqueado') || ''), baja: (tag(x, 'FchBaja') || '').replace(/^NULL$/i, '') }));
+  return { lista, sin_datos: !lista.length && errores.some((e) => /^602/.test(e)), errores: errores.filter((e) => !/^602/.test(e)) };
+}
+
+async function probar(t, ambiente) {
+  const amb = ambienteDe(t, ambiente);
   const f = fiscal(t);
-  const srv = await estadoServidor(t);
-  await login(t);
+  const srv = await estadoServidor(t, amb);
+  await login(t, 'wsfe', amb);
   const pto = Number(f.punto_venta);
   const ultimos = {};
-  for (const l of condicionEmisor(t) === 'RI' ? ['A', 'B'] : ['C']) ultimos[l] = await ultimoAutorizado(t, pto, CBTE[l]);
-  return { servidor: srv, ambiente: arcaCfg(t).ambiente || 'homologacion', punto_venta: pto, ultimos };
+  for (const l of condicionEmisor(t) === 'RI' ? ['A', 'B'] : ['C']) ultimos[l] = await ultimoAutorizado(t, pto, CBTE[l], amb);
+  return { servidor: srv, ambiente: amb, punto_venta: pto, ultimos };
+}
+
+// ───────────── Padrón: Constancia de Inscripción (ws_sr_constancia_inscripcion, getPersona_v2) ─────────────
+const NS_PADRON = 'http://a5.soap.ws.server.puc.sr/';
+const NOMBRE_COND = { 1: 'Responsable Inscripto', 4: 'IVA Sujeto Exento', 5: 'Consumidor Final', 6: 'Responsable Monotributo', 15: 'IVA No Alcanzado' };
+const DIAS_CACHE_PADRON = 30;
+function leerPersona(xml) {
+  const ret = tag(xml, 'personaReturn') || '';
+  const errores = [...tags(tag(ret, 'errorConstancia') || '', 'error'), ...tags(tag(ret, 'errorRegimenGeneral') || '', 'error'), ...tags(tag(ret, 'errorMonotributo') || '', 'error')].map(unesc);
+  const dg = tag(ret, 'datosGenerales') || '';
+  const errC = tag(ret, 'errorConstancia') || '';
+  const base = dg || errC; // si la constancia tiene errores, los datos básicos vienen en errorConstancia
+  const dom = tag(base, 'domicilioFiscal') || '';
+  const rg = tag(ret, 'datosRegimenGeneral') || '';
+  const mt = tag(ret, 'datosMonotributo') || '';
+  const imp = (x) => tags(x, 'impuesto').map((i) => ({ id: Number(tag(i, 'idImpuesto')), descripcion: unesc(tag(i, 'descripcionImpuesto') || ''), estado: tag(i, 'estadoImpuesto') || 'AC' }));
+  const impuestos = [...imp(rg), ...imp(mt)];
+  const activo = (id) => impuestos.some((i) => i.id === id && /^AC/i.test(i.estado));
+  const razon = unesc(tag(base, 'razonSocial') || '');
+  const nombre = razon || [unesc(tag(base, 'apellido') || ''), unesc(tag(base, 'nombre') || '')].filter(Boolean).join(' ');
+  let cond = 5;
+  if (activo(30)) cond = 1; else if (mt || activo(20) || activo(21)) cond = 6; else if (activo(32)) cond = 4; else if (activo(34)) cond = 15;
+  const cat = tag(mt, 'categoriaMonotributo') || '';
+  return {
+    encontrado: !!base, nombre, tipo_persona: tag(base, 'tipoPersona') || '', estado_clave: tag(base, 'estadoClave') || '',
+    domicilio: dom ? { direccion: unesc(tag(dom, 'direccion') || ''), localidad: unesc(tag(dom, 'localidad') || ''), cp: tag(dom, 'codPostal') || '', provincia: unesc(tag(dom, 'descripcionProvincia') || '') } : null,
+    cond_iva_id: cond, condicion_iva: NOMBRE_COND[cond], monotributo: cat ? unesc(tag(cat, 'descripcionCategoria') || '') : '',
+    impuestos: impuestos.map((i) => i.id), errores,
+  };
+}
+// Consulta un CUIT en el padrón con el certificado de la cuenta (en el ambiente elegido). Guarda 30 días en caché.
+async function consultarPadron(t, cuitConsulta, { forzar = false, ambiente } = {}) {
+  const cuit = soloDigitos(cuitConsulta);
+  if (cuit.length !== 11) { const e = new Error('Para consultar el padrón hace falta un CUIT o CUIL de 11 dígitos (con un DNI no se puede)'); e.esDni = cuit.length >= 7 && cuit.length <= 8; throw e; }
+  if (!cuitValido(cuit)) throw new Error(`El CUIT ${cuit} no es válido (el dígito verificador no coincide)`);
+  const amb = ambienteDe(t, ambiente);
+  const cache = store.list(t, 'padron_cache').find((c) => c.cuit === cuit && c.ambiente === amb);
+  if (cache && !forzar && Date.now() - Date.parse(cache.fecha) < DIAS_CACHE_PADRON * 86400000) return { ...cache.datos, cuit, fecha: cache.fecha, de_cache: true };
+  const ta = await login(t, 'padron', amb);
+  const xml = `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:a5="${NS_PADRON}"><soapenv:Header/><soapenv:Body><a5:getPersona_v2><token>${ta.token}</token><sign>${ta.sign}</sign><cuitRepresentada>${soloDigitos(fiscal(t).cuit)}</cuitRepresentada><idPersona>${cuit}</idPersona></a5:getPersona_v2></soapenv:Body></soapenv:Envelope>`;
+  let resp;
+  try { resp = await soap(urlDe(amb, 'padron'), '', xml); } catch (e) {
+    if (/no existe persona/i.test(e.message)) { const datos = { encontrado: false, nombre: '', errores: ['No existe persona con ese CUIT'], cond_iva_id: null, condicion_iva: '', impuestos: [] }; guardarCachePadron(t, cuit, amb, datos); return { ...datos, cuit, fecha: new Date().toISOString() }; }
+    throw e;
+  }
+  const datos = leerPersona(resp);
+  guardarCachePadron(t, cuit, amb, datos);
+  return { ...datos, cuit, fecha: new Date().toISOString() };
+}
+function guardarCachePadron(t, cuit, amb, datos) {
+  const ya = store.list(t, 'padron_cache').find((c) => c.cuit === cuit && c.ambiente === amb);
+  const reg = { cuit, ambiente: amb, fecha: new Date().toISOString(), datos };
+  if (ya) store.update(t, 'padron_cache', ya.id, reg); else store.create(t, 'padron_cache', reg);
+}
+const normal = (x) => String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\b(S\.?A\.?|S\.?R\.?L\.?|SAS|SA|SRL|SOCIEDAD ANONIMA)\b/g, '').replace(/\s+/g, ' ').trim();
+// Verifica un cliente contra el padrón: devuelve las diferencias y, con aplicar, corrige su ficha
+async function verificarCliente(t, id, { aplicar = false, forzar = false } = {}) {
+  const c = store.get(t, 'clientes', id);
+  if (!c) throw new Error('Cliente no encontrado');
+  const doc = soloDigitos(c.cuit);
+  const marca = (v) => { store.update(t, 'clientes', c.id, { arca_verificacion: v }); return { id: c.id, nombre: c.nombre, ...v }; };
+  if (!doc) return marca({ fecha: new Date().toISOString(), estado: 'sin_cuit', detalle: 'No tiene CUIT/DNI cargado' });
+  if (doc.length !== 11) return marca({ fecha: new Date().toISOString(), estado: 'dni', detalle: 'Tiene DNI: el padrón sólo se consulta por CUIT. Se factura como Consumidor Final.' });
+  if (!cuitValido(doc)) return marca({ fecha: new Date().toISOString(), estado: 'cuit_invalido', detalle: 'El CUIT no es válido (el dígito verificador no coincide)' });
+  const p = await consultarPadron(t, doc, { forzar });
+  if (!p.encontrado) return marca({ fecha: p.fecha, estado: 'no_encontrado', detalle: 'ARCA no tiene una persona con ese CUIT' });
+  const dif = [];
+  if (p.condicion_iva && (c.condicion_iva || 'Consumidor Final') !== p.condicion_iva) dif.push({ campo: 'condicion_iva', label: 'Condición frente al IVA', vixan: c.condicion_iva || 'Consumidor Final', arca: p.condicion_iva });
+  const nomVixan = c.razon_social || c.nombre;
+  if (p.nombre && normal(nomVixan) !== normal(p.nombre)) dif.push({ campo: 'razon_social', label: 'Razón social', vixan: c.razon_social || '', arca: p.nombre });
+  const inactivo = p.estado_clave && !/^ACTIVO$/i.test(p.estado_clave);
+  const estado = inactivo ? 'inactivo' : dif.length ? 'diferencias' : 'ok';
+  const cambios = {};
+  if (aplicar) {
+    for (const d of dif) cambios[d.campo] = d.arca;
+    if (p.domicilio && !c.direccion) Object.assign(cambios, { direccion: p.domicilio.direccion, localidad: c.localidad || p.domicilio.localidad, cp: c.cp || p.domicilio.cp, zona: c.zona || p.domicilio.provincia });
+    if (Object.keys(cambios).length) store.update(t, 'clientes', c.id, cambios);
+  }
+  return marca({ fecha: p.fecha, estado: aplicar && !inactivo ? 'ok' : estado, detalle: inactivo ? `CUIT ${p.estado_clave.toLowerCase()} en ARCA` : dif.length ? (aplicar ? 'Ficha corregida con los datos de ARCA' : `${dif.length} dato(s) distintos de ARCA`) : 'Coincide con ARCA',
+    diferencias: aplicar ? [] : dif, corregido: aplicar ? Object.keys(cambios) : [], arca: { nombre: p.nombre, condicion_iva: p.condicion_iva, monotributo: p.monotributo, estado_clave: p.estado_clave, domicilio: p.domicilio } });
+}
+// Antes de facturar A/B a un CUIT: la condición del receptor sale del padrón (si el servicio está autorizado).
+async function condicionSegunPadron(t, cuitODni, condDeclarada) {
+  if (arcaCfg(t).verificar_receptor === false) return null;
+  const doc = soloDigitos(cuitODni);
+  if (doc.length !== 11 || !cuitValido(doc)) return null;
+  const st = store.getSettings(t)[`arca_padron_no_autorizado_${ambienteDe(t)}`];
+  if (st && Date.now() - Date.parse(st) < 6 * 3600000) return null; // no insistir si el servicio no está habilitado
+  try {
+    const p = await consultarPadron(t, doc);
+    if (!p.encontrado || !p.cond_iva_id) return null;
+    if (p.estado_clave && !/^ACTIVO$/i.test(p.estado_clave)) { const e = new Error(`El CUIT ${doc} figura ${p.estado_clave.toLowerCase()} en ARCA: revisá el dato con el cliente antes de facturarle.`); e.inactivo = true; throw e; }
+    return p.cond_iva_id !== Number(condDeclarada) ? { cond: p.cond_iva_id, nombre: p.nombre, antes: COND_IVA_NOMBRE[condDeclarada] || 'Consumidor Final', ahora: p.condicion_iva } : null;
+  } catch (e) {
+    if (e.inactivo) throw e;
+    if (e.noAutorizado) store.setSetting(t, `arca_padron_no_autorizado_${ambienteDe(t)}`, new Date().toISOString());
+    return null;
+  }
+}
+
+// ───────────── Diagnóstico del vínculo con ARCA ─────────────
+// Revisa paso por paso lo que hace falta para facturar y consultar el padrón; cada punto dice qué hacer si falla.
+async function diagnostico(t, ambiente) {
+  const amb = ambienteDe(t, ambiente);
+  const f = fiscal(t); const ci = certInfo(t, amb); const sec = secretos(t, amb);
+  const cuit = soloDigitos(f.cuit);
+  const out = [];
+  const add = (id, titulo, estado, detalle, ayuda = '') => { out.push({ id, titulo, estado, detalle, ayuda }); return estado; };
+  // 1. Datos fiscales
+  if (!cuitValido(cuit)) add('datos', 'Datos de facturación', 'error', 'El CUIT no es válido o falta.', 'Configuración → Datos de facturación.');
+  else if (!f.razon_social || !f.punto_venta) add('datos', 'Datos de facturación', 'error', 'Faltan la razón social o el punto de venta.', 'Configuración → Datos de facturación.');
+  else add('datos', 'Datos de facturación', 'ok', `${f.razon_social} · CUIT ${cuit} · ${f.condicion_iva || 'Responsable Inscripto'} · punto de venta ${f.punto_venta}`);
+  // 2. Certificado
+  if (!sec.private_key) { add('cert', 'Certificado', 'error', 'Todavía no se generó el pedido de certificado.', 'Paso "Pedido de certificado".'); return cerrar(); }
+  if (!sec.cert) { add('cert', 'Certificado', 'error', 'Se generó el pedido pero falta cargar el certificado que da ARCA.', 'Paso "Certificado de ARCA".'); return cerrar(); }
+  const dias = Math.floor((Date.parse(ci.cert_vence) - Date.now()) / 86400000);
+  if (ci.cert_cuit && cuit && ci.cert_cuit !== cuit) add('cert', 'Certificado', 'error', `El certificado es del CUIT ${ci.cert_cuit} y en Datos de facturación figura ${cuit}.`, 'Generá un pedido nuevo con el CUIT correcto.');
+  else if (dias < 0) add('cert', 'Certificado', 'error', 'El certificado está vencido.', 'Generá un pedido nuevo y cargá el certificado que te dé ARCA.');
+  else add('cert', 'Certificado', dias < 30 ? 'aviso' : 'ok', `"${ci.cert_cn}" · vence el ${String(ci.cert_vence).slice(0, 10).split('-').reverse().join('/')}${dias < 30 ? ` (en ${dias} días: renovalo)` : ''}`);
+  // 3. Servidores y facturación (wsfe)
+  try { const srv = await estadoServidor(t, amb); add('servidores', 'Servidores de ARCA', /OK/i.test(`${srv.app}${srv.db}${srv.auth}`) ? 'ok' : 'aviso', `Aplicación ${srv.app} · base ${srv.db} · autenticación ${srv.auth}`); } catch (e) { add('servidores', 'Servidores de ARCA', 'error', e.message, 'Suele ser una caída momentánea de ARCA: probá en unos minutos.'); return cerrar(); }
+  let wsfeOk = false;
+  try { await login(t, 'wsfe', amb); wsfeOk = true; add('wsfe', 'Autorización para facturar (wsfe)', 'ok', 'El certificado puede pedir CAE.'); } catch (e) { add('wsfe', 'Autorización para facturar (wsfe)', 'error', e.message, amb === 'produccion' ? 'Administrador de Relaciones de Clave Fiscal → Nueva relación → ARCA → WebServices → Facturación Electrónica, eligiendo el certificado.' : 'En WSASS → "Crear autorización a servicio" → servicio wsfe para este certificado.'); }
+  // 4. Punto de venta
+  if (wsfeOk) {
+    const pto = Number(f.punto_venta);
+    try {
+      const pv = await puntosDeVenta(t, amb);
+      const este = pv.lista.find((x) => x.nro === pto);
+      if (pv.sin_datos || (!pv.lista.length && amb === 'homologacion')) add('pv', 'Punto de venta', amb === 'homologacion' ? 'ok' : 'error', amb === 'homologacion' ? 'En el ambiente de prueba ARCA acepta cualquier número de punto de venta.' : 'Tu CUIT no tiene puntos de venta para Web Services.', amb === 'homologacion' ? '' : 'ARCA → Administración de puntos de venta y domicilios → nuevo punto de venta del tipo "Factura Electrónica - Monotributo/Responsable Inscripto - Web Services".');
+      else if (!este) add('pv', 'Punto de venta', 'error', `El punto de venta ${pto} no está habilitado para Web Services. Habilitados: ${pv.lista.filter((x) => !x.bloqueado && !x.baja).map((x) => x.nro).join(', ') || 'ninguno'}.`, 'Cargá uno de esos números en Datos de facturación, o creá uno del tipo "Web Services" en ARCA.');
+      else if (este.bloqueado || este.baja) add('pv', 'Punto de venta', 'error', `El punto de venta ${pto} está ${este.bloqueado ? 'bloqueado' : `dado de baja (${este.baja})`}.`, 'Elegí otro punto de venta en Datos de facturación.');
+      else add('pv', 'Punto de venta', 'ok', `Punto de venta ${pto} habilitado para Web Services (${este.tipo}).`);
+    } catch (e) { add('pv', 'Punto de venta', 'aviso', `No se pudo consultar: ${e.message}`); }
+    try {
+      const ult = {};
+      for (const l of condicionEmisor(t) === 'RI' ? ['A', 'B'] : ['C']) ult[l] = await ultimoAutorizado(t, Number(f.punto_venta), CBTE[l], amb);
+      add('numeracion', 'Numeración', 'ok', `Último número autorizado: ${Object.entries(ult).map(([k, v]) => `Factura ${k} ${v}`).join(' · ')}`);
+    } catch (e) { add('numeracion', 'Numeración', 'error', e.message); }
+  }
+  // 5. Padrón (constancia de inscripción) y datos propios
+  try {
+    const p = await consultarPadron(t, cuit, { forzar: true, ambiente: amb });
+    store.setSetting(t, `arca_padron_no_autorizado_${amb}`, null);
+    add('padron', 'Autorización para consultar el padrón', 'ok', 'Vixan puede verificar CUITs (constancia de inscripción).');
+    if (!p.encontrado) add('propios', 'Tus datos en ARCA', 'error', 'ARCA no encontró tu CUIT en el padrón.');
+    else {
+      const difs = [];
+      if (normal(p.nombre) !== normal(f.razon_social)) difs.push(`razón social en ARCA: "${p.nombre}"`);
+      const condE = condicionEmisor(t); const condP = p.cond_iva_id === 1 ? 'RI' : p.cond_iva_id === 6 ? 'MT' : p.cond_iva_id === 4 ? 'EX' : 'otro';
+      if (condP !== 'otro' && condE !== condP) difs.push(`condición en ARCA: ${p.condicion_iva}`);
+      if (p.estado_clave && !/^ACTIVO$/i.test(p.estado_clave)) difs.push(`CUIT ${p.estado_clave.toLowerCase()}`);
+      add('propios', 'Tus datos en ARCA', difs.length ? 'aviso' : 'ok', difs.length ? `No coinciden con Datos de facturación: ${difs.join(' · ')}.` : `Coinciden: ${p.nombre} · ${p.condicion_iva}${p.monotributo ? ` (${p.monotributo})` : ''}.`, difs.length ? 'Usá "Completar con los datos de ARCA" o corregí Datos de facturación.' : '');
+    }
+  } catch (e) {
+    add('padron', 'Autorización para consultar el padrón', 'aviso', e.message, amb === 'produccion' ? 'Opcional, pero recomendado: Administrador de Relaciones → Nueva relación → ARCA → WebServices → "Consulta de Constancia de Inscripción", eligiendo el certificado.' : 'Opcional: en WSASS → "Crear autorización a servicio" → ws_sr_constancia_inscripcion.');
+  }
+  return cerrar();
+  function cerrar() {
+    const listo = out.every((x) => x.estado !== 'error') && out.some((x) => x.id === 'wsfe' && x.estado === 'ok');
+    const res = { ambiente: amb, fecha: new Date().toISOString(), listo, items: out };
+    const a = arcaCfg(t); store.setSetting(t, 'arca', { ...a, diagnostico: { ...(a.diagnostico || {}), [amb]: { fecha: res.fecha, listo, errores: out.filter((x) => x.estado === 'error').length } } });
+    return res;
+  }
+}
+// Completa Datos de facturación con lo que dice ARCA del propio CUIT
+async function completarDatosPropios(t) {
+  const f = fiscal(t);
+  const p = await consultarPadron(t, f.cuit, { forzar: true });
+  if (!p.encontrado) throw new Error('ARCA no encontró tu CUIT en el padrón');
+  const cond = p.cond_iva_id === 6 ? 'Monotributo' : p.cond_iva_id === 4 ? 'Exento' : 'Responsable Inscripto';
+  const dom = p.domicilio ? [p.domicilio.direccion, p.domicilio.localidad, p.domicilio.provincia].filter(Boolean).join(', ') : f.domicilio;
+  store.setSetting(t, 'facturacion', { ...f, razon_social: p.nombre || f.razon_social, condicion_iva: cond, domicilio: dom || f.domicilio });
+  return { razon_social: p.nombre, condicion_iva: cond, domicilio: dom };
 }
 
 function estado(t) {
-  const a = arcaCfg(t); const f = fiscal(t);
-  return { ambiente: a.ambiente || 'homologacion', tiene_clave: !!a.tiene_clave, tiene_cert: !!a.tiene_cert, cert_vence: a.cert_vence || null, cert_cn: a.cert_cn || null, cuit: f.cuit || '', razon_social: f.razon_social || '', punto_venta: f.punto_venta || '', condicion_iva: f.condicion_iva || '', emisor: condicionEmisor(t), csr: a.tiene_clave && !a.tiene_cert ? secretos(t).csr : null };
+  migrar(t);
+  const a = arcaCfg(t); const f = fiscal(t); const amb = ambienteDe(t);
+  const amb2 = Object.fromEntries(AMBIENTES.map((x) => { const ci = certInfo(t, x); const sec = secretos(t, x); const dias = ci.cert_vence ? Math.floor((Date.parse(ci.cert_vence) - Date.now()) / 86400000) : null;
+    return [x, { tiene_clave: !!sec.private_key, tiene_cert: !!sec.cert, cert_vence: ci.cert_vence || null, dias_vence: dias, cert_cn: ci.cert_cn || null, cert_cuit: ci.cert_cuit || null, csr_generado: ci.csr_generado || null, csr: sec.private_key && !sec.cert ? sec.csr : null, diagnostico: (a.diagnostico || {})[x] || null }]; }));
+  const act = amb2[amb];
+  return { ambiente: amb, ...act, ambientes: amb2, verificar_receptor: a.verificar_receptor !== false, cuit: f.cuit || '', razon_social: f.razon_social || '', punto_venta: f.punto_venta || '', condicion_iva: f.condicion_iva || '', emisor: condicionEmisor(t) };
 }
 
 module.exports = {
+  consultarPadron, verificarCliente, diagnostico, completarDatosPropios, puntosDeVenta, condicionSegunPadron,
   calcularPercepcion, configPercepcion, cuitValido, generarCSR, guardarCertificado, probar, estado, facturarPedidos, facturaManual, notaCredito, letraPara, condicionEmisor, COND_IVA, COND_IVA_NOMBRE, LETRA_DE_CODIGO, CBTE, ALICUOTAS, armarComprobante, documentoDe, calcularImportes, consultarComprobante, recuperarComprobante, faltantes };

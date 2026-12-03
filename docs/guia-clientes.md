@@ -210,71 +210,63 @@ En **Enlace al tocarlo** podés elegir de la lista (Ofertas, Novedades, una cate
 
 ## Facturar con ARCA
 
-Vixan emite facturas A, B o C con CAE a nombre de tu CUIT. La conexión se configura una sola vez, en **Configuración → Facturación electrónica (ARCA)**, y conviene empezar en **modo prueba**, donde las facturas no tienen validez fiscal.
+Vixan emite facturas A, B o C con CAE a nombre de tu CUIT y verifica los CUIT de tus clientes en el padrón de ARCA. La conexión se arma en **Configuración → Facturación electrónica (ARCA)** con un asistente paso a paso. Necesitás tu **clave fiscal nivel 3**.
 
-**Configurar la conexión (una vez por ambiente):**
+Hay dos ambientes, cada uno con su propio certificado, y Vixan guarda los dos:
 
-1. En **Datos de facturación**, cargá razón social, CUIT, condición frente al IVA y un punto de venta habilitado para "Web Services" en ARCA.
-2. Seguí los pasos A a F de abajo para crear el certificado de prueba. Después, para facturar en serio, los de producción.
+- **Prueba (homologación):** para practicar; las facturas no tienen validez fiscal.
+- **Producción:** facturas reales.
 
-### Certificado de prueba (homologación), paso a paso
+Arriba del asistente hay una tarjeta por ambiente con su estado (Sin empezar, Falta el certificado, Falta verificar, Conectado) y cuál se usa para facturar. Tocá una tarjeta para ver sus pasos; con **Facturar en producción** (o en prueba) elegís dónde factura Vixan. Pasar de uno al otro no borra nada.
 
-WSASS, el servicio de ARCA para certificados de prueba, no se puede delegar: hay que entrar con la **clave fiscal de persona física**, no con la de una empresa. Si facturás como empresa, entrá con tu CUIT personal y en el paso E indicás que representás a la empresa.
+### Los pasos del asistente
 
-**A. Agregar WSASS a tu cuenta de ARCA (una sola vez)**
+1. **Datos fiscales**: razón social, CUIT, condición frente al IVA y punto de venta, en **Datos de facturación**. Con el certificado cargado aparece **Completar con los datos de ARCA**, que trae razón social, condición y domicilio fiscal de tu constancia de inscripción.
+2. **Preparar ARCA**:
+   - Prueba: adherí **WSASS - Autogestión Certificados Homologación** desde el Administrador de Relaciones de Clave Fiscal. WSASS no se puede delegar: si facturás como empresa, entrá con tu CUIT personal y después elegís a la empresa como representada.
+   - Producción: tené adheridos **Administración de Certificados Digitales** y **Administrador de Relaciones de Clave Fiscal**.
+3. **Pedido de certificado**: Vixan genera la clave privada (queda guardada en Vixan, nunca se muestra) y descarga el archivo `.csr`.
+4. **Pedir el certificado y cargarlo**:
+   - Prueba: en WSASS → **Nuevo Certificado**, nombre `vixan`, pegá el contenido del `.csr` (abrilo con el Bloc de notas) y copiá el certificado que devuelve.
+   - Producción: en **Administración de Certificados Digitales** → **Agregar alias** `vixan`, subí el `.csr` y descargá el `.crt`.
+   - En Vixan, subí el archivo o pegá el texto y tocá **Guardar certificado**. Vixan avisa si el certificado es de otro ambiente o no corresponde al último pedido.
+5. **Autorizar los servicios**, cada uno para el certificado `vixan`:
+   - **Facturación electrónica (wsfe)**: obligatorio.
+   - **Consulta de Constancia de Inscripción (ws_sr_constancia_inscripcion)**: recomendado, para verificar los CUIT de tus clientes.
+   - Prueba: en WSASS → **Crear autorización a servicio**, con CUIT representado = el CUIT que factura.
+   - Producción: **Administrador de Relaciones → Nueva relación → ARCA → WebServices**, eligiendo el certificado como representante.
+6. **Punto de venta** (sólo producción): en **Administración de puntos de venta y domicilios**, creá uno para Web Services y cargá ese número en Datos de facturación.
+7. **Verificar la conexión**: revisa todo junto y dice qué hacer en cada punto que falle:
+   - datos y certificado (vigencia y que sea del mismo CUIT);
+   - servidores de ARCA;
+   - autorización para facturar;
+   - que el punto de venta esté habilitado para Web Services y no esté bloqueado;
+   - último número autorizado;
+   - autorización del padrón y que tus datos coincidan con los de ARCA.
 
-1. Entrá a arca.gob.ar con tu CUIT personal y tu clave fiscal.
-2. Abrí **Administrador de Relaciones de Clave Fiscal**.
-3. Tocá **Adherir servicio** y elegí **ARCA → Servicios interactivos → WSASS - Autogestión Certificados Homologación**. Confirmá.
-4. Cerrá sesión y volvé a entrar: WSASS aparece en tus servicios.
+**Vencimiento**: el certificado dura unos dos años. 30 días antes, Vixan avisa en Facturación y en el asistente. Para renovarlo, repetí los pasos 3 y 4 en el mismo ambiente.
 
-**B. Generar el pedido en Vixan**
+### Verificar los datos de tus clientes en el padrón
 
-1. En Vixan, andá a **Configuración → Facturación electrónica (ARCA)** y dejá el ambiente en **Prueba (homologación)**.
-2. Tocá **Generar pedido de certificado**. Se descarga un archivo `vixan-XXXXXXXXXXX.csr`.
-3. Buscalo en Descargas, clic derecho → **Abrir con → Bloc de notas**, y copiá **todo** el texto, incluidas las líneas `-----BEGIN CERTIFICATE REQUEST-----` y `-----END CERTIFICATE REQUEST-----`.
+Con el servicio de Constancia de Inscripción autorizado:
 
-**C. Crear el certificado en WSASS**
+- **En la ficha del cliente**: escribí el CUIT y tocá **Buscar en ARCA**. Completa razón social, condición frente al IVA y domicilio fiscal.
+- **En la factura manual**: **Buscar en ARCA** al lado del CUIT completa nombre, condición y dirección.
+- **En Clientes → Datos de clientes**:
+  - La columna **ARCA** muestra el estado de cada cliente: Coincide, Diferencias, CUIT inactivo, No existe, CUIT inválido o DNI.
+  - Los filtros de arriba separan sin verificar, con diferencias y con problemas.
+  - **Verificar en ARCA** en un renglón muestra lo que dice ARCA y, si hay diferencias, permite **Usar los datos de ARCA**.
+  - **Verificar en ARCA** en la barra verifica de a 100 clientes, y opcionalmente corrige las fichas.
+- **Al facturar**: si la opción del asistente está tildada (viene tildada), Vixan confirma en el padrón la condición del cliente antes de pedir el CAE. Si no coincide, manda ARCA: la factura sale con la letra correcta, la ficha se corrige y el resultado lo avisa. A un CUIT inactivo no se le factura.
 
-1. En ARCA, abrí **WSASS** y en el menú elegí **Nuevo Certificado**.
-2. En el nombre simbólico escribí `vixan`.
-3. En el campo de la solicitud de certificado (formato PKCS#10), pegá el texto que copiaste.
-4. Tocá el botón para crear el certificado.
-5. Copiá **todo** el certificado que te muestra, desde `-----BEGIN CERTIFICATE-----` hasta `-----END CERTIFICATE-----`.
+El padrón sólo se consulta por CUIT o CUIL: con DNI se factura como Consumidor Final. Las consultas se guardan 30 días. Si el servicio no está autorizado, Vixan factura igual, con los datos de la ficha.
 
-**D. Cargarlo en Vixan**
+### Si da error
 
-1. En Vixan, en el **paso 3 (Certificado de ARCA)**, pegá el texto en el recuadro.
-2. Tocá **Guardar certificado**. Tiene que aparecer la fecha de vencimiento.
-
-**E. Autorizar el certificado para facturar**
-
-1. En WSASS, andá a **Crear autorización a servicio**.
-2. En el nombre del certificado elegí `vixan`.
-3. En **CUIT representada** poné el mismo CUIT que cargaste en Vixan en Datos de facturación.
-4. En **Servicio al que desea acceder**, elegí **wsfe** (Facturación Electrónica).
-5. Tocá **Crear autorización de acceso**. Para confirmar que quedó creada, entrá en **Autorizaciones**.
-
-**F. Probar**
-
-En Vixan, tocá **Probar conexión con ARCA**. Si dice "Conexión OK", ya podés emitir facturas de prueba.
-
-### Certificado de producción (facturas reales)
-
-Los certificados de WSASS no sirven para producción. Cuando las facturas de prueba salgan bien:
-
-1. En Vixan, cambiá el ambiente a **Producción** y tocá **Generar pedido de certificado** otra vez.
-2. En ARCA, abrí **Administración de Certificados Digitales**, agregá un alias (por ejemplo `vixan`), subí el `.csr` y descargá el certificado.
-3. Cargalo en Vixan, en el paso 3.
-4. En **Administrador de Relaciones de Clave Fiscal → Nueva relación → ARCA → WebServices → Facturación Electrónica**, elegí como representante el certificado `vixan`.
-5. En **Administración de puntos de venta y domicilios**, creá un punto de venta del tipo **Factura Electrónica – Web Services** y cargá ese número en Datos de facturación.
-6. Tocá **Probar conexión con ARCA**.
-
-### Si da error al probar
-
-- **"600 ValidacionDeToken"**: el certificado no representa a ese CUIT. Revisá que la CUIT representada (paso E) sea la misma que la de Datos de facturación.
-- **"Este certificado no corresponde a la clave generada en Vixan"**: generaste un pedido nuevo después de crear el certificado. Usá el `.csr` más reciente y repetí los pasos C y D.
-- **"El certificado no está autorizado para facturar"**: falta el paso E (prueba) o la relación del paso 4 (producción).
+- **"600 ValidacionDeToken"**: el certificado no representa a ese CUIT. Revisá que el CUIT representado de la autorización sea el mismo que el de Datos de facturación.
+- **"Este certificado no corresponde al último pedido"**: generaste un pedido nuevo después de crear el certificado. Usá el `.csr` más reciente y repetí el paso 4.
+- **"El certificado no está autorizado para facturar"** o **"...para consultar el padrón"**: falta el paso 5 para ese servicio.
+- **"El punto de venta N no está habilitado para Web Services"**: el diagnóstico lista los habilitados; cargá uno de esos en Datos de facturación.
 
 Más información en el [manual de WSASS de ARCA](https://www.afip.gob.ar/ws/WSASS/html/introduccion.html).
 
@@ -401,7 +393,7 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | Los clientes de WooCommerce entran sin DNI/CUIT | En Integraciones → WooCommerce → Conexión y sincronización → 3. Clientes, tocá "detectar / cambiar", elegí el campo correcto y volvé a importar clientes |
 | "El CUIT … no es válido" o "Para factura A el cliente tiene que tener CUIT" | Corregí el CUIT en la ficha del cliente (11 números) y volvé a facturar |
 | "Desde $10.000.000 hay que identificar al consumidor final" | Cargale DNI o CUIT al cliente: ARCA lo exige en ventas de ese monto o más |
-| "El certificado no está autorizado para facturar" | En ARCA, Administrador de Relaciones → Nueva relación → Facturación Electrónica, eligiendo el certificado de Vixan |
+| "El certificado no está autorizado para facturar" | En ARCA, Administrador de Relaciones → Nueva relación → Facturación Electrónica, eligiendo el certificado de Vixan. Tocá **Verificar ahora** en el asistente para ver qué más falta |
 | "ARCA no respondió a tiempo" o "No se pudo conectar con ARCA" | Los servidores de ARCA a veces se caen. Esperá unos minutos y volvé a facturar: los pedidos que fallaron siguen como Pendiente |
 
 Para cualquier otra cosa, abrí un ticket en **Soporte**.

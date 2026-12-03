@@ -95,7 +95,8 @@ async function panelFacturacion(el) {
     try {
       const r = await VG.post('/api/arca/facturar-pedidos', { ids });
       const ok = r.filter((x) => x.ok).length, mal = r.filter((x) => !x.ok);
-      VG.modal({ title: 'Resultado de la facturación', body: `<p><b>${ok}</b> factura(s) emitidas${mal.length ? `, <b>${mal.length}</b> con error` : ''}.</p>${mal.length ? `<table class="t"><thead><tr><th>Pedido</th><th>Error</th></tr></thead><tbody>${mal.map((x) => `<tr><td>${esc(x.pedido)}</td><td>${esc(x.error)}</td></tr>`).join('')}</tbody></table>` : ''}` });
+      const av = r.filter((x) => x.ok && x.aviso);
+      VG.modal({ title: 'Resultado de la facturación', body: `<p><b>${ok}</b> factura(s) emitidas${mal.length ? `, <b>${mal.length}</b> con error` : ''}.</p>${mal.length ? `<table class="t"><thead><tr><th>Pedido</th><th>Error</th></tr></thead><tbody>${mal.map((x) => `<tr><td>${esc(x.pedido)}</td><td>${esc(x.error)}</td></tr>`).join('')}</tbody></table>` : ''}${av.length ? `<p class="small" style="margin-top:10px"><b>Corregido con el padrón de ARCA:</b></p><ul class="small">${av.map((x) => `<li>${esc(x.pedido)} (${esc(x.tipo)} ${esc(x.factura)}): ${esc(x.aviso)}</li>`).join('')}</ul>` : ''}` });
     } catch (e) { VG.toast(e.message, true); }
     ctxT.sel.clear(); ctxT.reload();
   }
@@ -109,7 +110,7 @@ function facturaManual(alTerminar, previo = {}) {
       <label data-asoc-w style="display:none">Comprobante que corrige (PV-número)<input data-asoc placeholder="Ej: 5-123" value="${esc(previo.asociado || '')}"></label>
       <label data-asoct-w style="display:none">La nota de débito corrige<select data-asoct><option value="factura">una Factura (la ND le suma)</option><option value="nc">una Nota de Crédito (la ND la anula)</option></select></label>
       <label>Cliente / razón social<input data-cli placeholder="Ej: Juan Pérez" value="${esc(previo.cliente || '')}"></label>
-      <label>CUIT / CUIL / DNI<input data-cuit placeholder="Ej: 20123456789" value="${esc(previo.cuit || '')}"></label>
+      <label>CUIT / CUIL / DNI<span style="display:flex;gap:6px"><input data-cuit placeholder="Ej: 20123456789" value="${esc(previo.cuit || '')}" style="flex:1"><button type="button" class="btn small" data-padron title="Trae nombre, condición frente al IVA y domicilio fiscal del padrón de ARCA">Buscar en ARCA</button></span><span class="small muted" data-padron-msg></span></label>
       <label>Condición IVA<select data-cond>${CONDS.map(([v, l]) => `<option value="${v}" ${Number(previo.cond) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label style="grid-column:span 3">Dirección<input data-dom placeholder="Ej: Av. Corrientes 1234, CABA" value="${esc(previo.domicilio || '')}"></label>
     </div>
@@ -163,6 +164,19 @@ function facturaManual(alTerminar, previo = {}) {
   function calcularSinConsulta() { const t = timerPer; calcular(); clearTimeout(timerPer); timerPer = t; }
   $('[data-per]').onchange = () => { tocada = true; calcularSinConsulta(); };
   $('[data-cond]').onchange = calcular;
+  // Buscar el CUIT en el padrón de ARCA y completar los datos del receptor
+  $('[data-padron]').onclick = async () => {
+    const msg = $('[data-padron-msg]'); msg.textContent = 'Consultando ARCA…';
+    try {
+      const p = await VG.get(`/api/arca/padron/${encodeURIComponent($('[data-cuit]').value.replace(/\D/g, ''))}`);
+      if (!p.encontrado) { msg.textContent = 'ARCA no tiene una persona con ese CUIT.'; return; }
+      $('[data-cli]').value = p.nombre;
+      if (p.cond_iva_id && CONDS.some(([v]) => v === p.cond_iva_id)) $('[data-cond]').value = String(p.cond_iva_id);
+      if (p.domicilio && !$('[data-dom]').value) $('[data-dom]').value = [p.domicilio.direccion, p.domicilio.localidad, p.domicilio.provincia].filter(Boolean).join(', ');
+      msg.innerHTML = `${p.condicion_iva}${p.monotributo ? ` (categoría ${esc(p.monotributo.split(' ')[0])})` : ''}${p.estado_clave && !/^ACTIVO$/i.test(p.estado_clave) ? ` · <b style="color:var(--err)">CUIT ${esc(p.estado_clave.toLowerCase())}</b>` : ''}`;
+      calcular();
+    } catch (x) { msg.textContent = x.message; }
+  };
   const cambioTipo = () => { const t = $('[data-tipo]').value; $('[data-asoc-w]').style.display = /^(NC|ND) /.test(t) ? '' : 'none'; $('[data-asoct-w]').style.display = /^ND /.test(t) ? '' : 'none'; calcular(); };
   $('[data-tipo]').onchange = cambioTipo;
   $('[data-add]').onclick = () => fila();
@@ -174,7 +188,7 @@ function facturaManual(alTerminar, previo = {}) {
     const datos = { tipo: $('[data-tipo]').value, asociado: $('[data-asoc]').value, asociado_tipo: $('[data-asoct]').value, cliente: $('[data-cli]').value, cuit: $('[data-cuit]').value, domicilio: $('[data-dom]').value, cond_iva_receptor: Number($('[data-cond]').value), items, percepcion: $('[data-per-w]').style.display === 'none' ? undefined : $('[data-per]').checked };
     if (!VG.confirm('¿Emitir este comprobante en ARCA? Una vez autorizado no se puede borrar.')) throw new Error('Cancelado');
     const r = await VG.post('/api/arca/factura-manual', datos);
-    VG.toast(`${r.tipo} ${r.numero} emitida · CAE ${r.cae}`); imprimir(r.id); alTerminar?.();
+    VG.toast(`${r.tipo} ${r.numero} emitida · CAE ${r.cae}${r.aviso ? ` · ${r.aviso}` : ''}`); imprimir(r.id); alTerminar?.();
   } });
 }
 

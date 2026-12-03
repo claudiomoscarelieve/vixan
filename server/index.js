@@ -306,7 +306,7 @@ app.post('/api/proyecciones/crear-oc', wrap((req) => {
 
 // ───────────── Configuración, usuarios y API keys ─────────────
 // La configuración se devuelve SIN secretos (claves de APIs, certificados, tokens)
-const PRIVADAS = /^(arca_secret|arca_ta_|arca$|woo$|ml$|correo$|mercadopago$|tienda_ftp$)/; // correo: la contraseña SMTP solo se maneja en /api/correo
+const PRIVADAS = /^(arca_secret|arca_ta_|arca_padron_|arca$|woo$|ml$|correo$|mercadopago$|tienda_ftp$)/; // correo: la contraseña SMTP solo se maneja en /api/correo
 function settingsPublicas(t) {
   const s = store.getSettings(t);
   for (const k of Object.keys(s)) if (PRIVADAS.test(k)) delete s[k];
@@ -402,9 +402,33 @@ app.post('/api/arca/ambiente', soloAdmin, wrap((req) => {
   store.setSetting(req.tenantId, 'arca', { ...(store.getSettings(req.tenantId).arca || {}), ambiente: amb });
   return arca.estado(req.tenantId);
 }));
+app.post('/api/arca/opciones', soloAdmin, wrap((req) => {
+  const a = store.getSettings(req.tenantId).arca || {};
+  store.setSetting(req.tenantId, 'arca', { ...a, verificar_receptor: req.body.verificar_receptor !== false });
+  return arca.estado(req.tenantId);
+}));
 app.post('/api/arca/generar-csr', soloAdmin, aWrap((req) => arca.generarCSR(req.tenantId, req.body || {})));
-app.post('/api/arca/certificado', soloAdmin, aWrap((req) => arca.guardarCertificado(req.tenantId, req.body.pem)));
-app.post('/api/arca/probar', soloAdmin, aWrap((req) => arca.probar(req.tenantId)));
+app.post('/api/arca/certificado', soloAdmin, aWrap((req) => arca.guardarCertificado(req.tenantId, req.body.pem, req.body.ambiente)));
+app.post('/api/arca/probar', soloAdmin, aWrap((req) => arca.probar(req.tenantId, req.body?.ambiente)));
+app.post('/api/arca/diagnostico', soloAdmin, aWrap((req) => arca.diagnostico(req.tenantId, req.body?.ambiente)));
+app.post('/api/arca/completar-datos', soloAdmin, aWrap((req) => arca.completarDatosPropios(req.tenantId)));
+// Padrón: consultar un CUIT y verificar clientes
+app.get('/api/arca/padron/:cuit', aWrap((req) => arca.consultarPadron(req.tenantId, req.params.cuit, { forzar: req.query.forzar === '1' })));
+app.post('/api/arca/clientes/:id/verificar', aWrap((req) => arca.verificarCliente(req.tenantId, req.params.id, { aplicar: !!req.body?.aplicar, forzar: !!req.body?.forzar })));
+app.post('/api/arca/clientes/verificar', aWrap(async (req) => {
+  const b = req.body || {};
+  const todos = store.list(req.tenantId, 'clientes');
+  const ids = b.ids?.length ? b.ids.map(Number) : todos.filter((c) => String(c.cuit || '').replace(/\D/g, '').length === 11 && (b.forzar || !c.arca_verificacion)).map((c) => c.id);
+  const lote = ids.slice(0, 100); // de a 100 por vez: ARCA limita la cantidad de consultas
+  const out = [];
+  for (const id of lote) {
+    try { out.push(await arca.verificarCliente(req.tenantId, id, { aplicar: !!b.aplicar, forzar: !!b.forzar })); } catch (e) {
+      out.push({ id, error: e.message });
+      if (e.noAutorizado || /certificado|conectar con ARCA|no respondió/.test(e.message)) break;
+    }
+  }
+  return { resultados: out, quedan: Math.max(0, ids.length - lote.length) };
+}));
 app.post('/api/arca/facturar-pedidos', aWrap((req) => arca.facturarPedidos(req.tenantId, (req.body.ids || []).map(Number))));
 app.post('/api/arca/factura-manual', aWrap((req) => arca.facturaManual(req.tenantId, req.body || {})));
 app.post('/api/arca/facturas/:id/nota-credito', aWrap((req) => arca.notaCredito(req.tenantId, req.params.id, req.body.motivo, req.body.monto)));

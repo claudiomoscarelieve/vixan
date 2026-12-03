@@ -262,3 +262,9 @@ table.diario tr.as td{background:#f8fafc;border-top:2px solid var(--border)}
 }
 .btn-cc{background:none;border:1px solid var(--border);border-radius:10px;font-size:11px;padding:1px 8px;color:var(--muted);cursor:pointer;margin-left:6px}.btn-cc:hover{color:var(--text);border-color:var(--muted)}
 .t.foto td{white-space:normal;vertical-align:top}.t.foto td:first-child{min-width:0;word-break:break-word}
+
+.arca-amb{text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--border)}.arca-amb.sel{border-color:var(--teal,#14b8a6);box-shadow:0 0 0 2px rgba(20,184,166,.18)}
+.arca-barra{height:6px;background:var(--border);border-radius:4px;margin-top:8px;overflow:hidden}.arca-barra div{height:100%;background:var(--ok,#16a34a)}
+.arca-paso summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:10px;list-style:none}.arca-paso summary::-webkit-details-marker{display:none}
+.arca-paso .num{width:24px;height:24px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.arca-paso.hecho .num{background:var(--ok,#16a34a);color:#fff}.arca-paso ol{padding-left:18px;margin:6px 0}.arca-paso li{margin:4px 0}
