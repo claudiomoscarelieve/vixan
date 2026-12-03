@@ -672,7 +672,10 @@ async function diagnostico(t, ambiente) {
   if (!sec.private_key) { add('cert', 'Certificado', 'error', 'Todavía no se generó el pedido de certificado.', 'Paso "Pedido de certificado".'); return cerrar(); }
   if (!sec.cert) { add('cert', 'Certificado', 'error', 'Se generó el pedido pero falta cargar el certificado que da ARCA.', 'Paso "Certificado de ARCA".'); return cerrar(); }
   const dias = Math.floor((Date.parse(ci.cert_vence) - Date.now()) / 86400000);
-  if (ci.cert_cuit && cuit && ci.cert_cuit !== cuit) add('cert', 'Certificado', 'error', `El certificado es del CUIT ${ci.cert_cuit} y en Datos de facturación figura ${cuit}.`, 'Generá un pedido nuevo con el CUIT correcto.');
+  // Un certificado puede ser de otro CUIT (por ejemplo, el de la persona que lo creó en WSASS) y facturar por una empresa
+  // si está autorizado a representarla: se confirma más abajo, cuando ARCA acepta el pedido con el CUIT que factura.
+  const otroCuit = ci.cert_cuit && cuit && ci.cert_cuit !== cuit;
+  if (otroCuit && dias >= 0) add('cert', 'Certificado', 'aviso', `El certificado es del CUIT ${ci.cert_cuit} y se factura con el CUIT ${cuit}. Sirve si ${ci.cert_cuit} está autorizado a representar a ${cuit}.`, amb === 'produccion' ? `En el Administrador de Relaciones de ${cuit}, la relación de Facturación Electrónica tiene que tener como representante a este certificado.` : `En WSASS, la autorización a wsfe tiene que tener "CUIT representado" = ${cuit}.`);
   else if (dias < 0) add('cert', 'Certificado', 'error', 'El certificado está vencido.', 'Generá un pedido nuevo y cargá el certificado que te dé ARCA.');
   else add('cert', 'Certificado', dias < 30 ? 'aviso' : 'ok', `"${ci.cert_cn}" · vence el ${String(ci.cert_vence).slice(0, 10).split('-').reverse().join('/')}${dias < 30 ? ` (en ${dias} días: renovalo)` : ''}`);
   // 3. Servidores y facturación (wsfe)
@@ -694,7 +697,8 @@ async function diagnostico(t, ambiente) {
       const ult = {};
       for (const l of condicionEmisor(t) === 'RI' ? ['A', 'B'] : ['C']) ult[l] = await ultimoAutorizado(t, Number(f.punto_venta), CBTE[l], amb);
       add('numeracion', 'Numeración', 'ok', `Último número autorizado: ${Object.entries(ult).map(([k, v]) => `Factura ${k} ${v}`).join(' · ')}`);
-    } catch (e) { add('numeracion', 'Numeración', 'error', e.message); }
+      if (otroCuit) { const c = out.find((x) => x.id === 'cert'); if (c && c.estado === 'aviso') Object.assign(c, { estado: dias < 30 ? 'aviso' : 'ok', detalle: `"${ci.cert_cn}" del CUIT ${ci.cert_cuit}, autorizado para facturar por ${cuit} · vence el ${String(ci.cert_vence).slice(0, 10).split('-').reverse().join('/')}${dias < 30 ? ` (en ${dias} días: renovalo)` : ''}`, ayuda: '' }); }
+    } catch (e) { add('numeracion', 'Numeración', 'error', /600|ValidacionDeToken|no autorizado|representa/i.test(e.message) && otroCuit ? `${e.message} — el certificado (CUIT ${ci.cert_cuit}) no está autorizado a facturar por ${cuit}.` : e.message, otroCuit ? (amb === 'produccion' ? `Revisá la relación de Facturación Electrónica en el Administrador de Relaciones de ${cuit}.` : `En WSASS, creá la autorización a wsfe con "CUIT representado" = ${cuit}.`) : ''); }
   }
   // 5. Padrón (constancia de inscripción) y datos propios
   try {

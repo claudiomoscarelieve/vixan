@@ -4,6 +4,9 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.18.1 — 03/12/2026
+- ARCA, facturación de empresas: un certificado de otro CUIT (por ejemplo, el de la persona que lo crea en WSASS) ya no se marca como error en "Verificar la conexión". Se confirma que ese certificado está autorizado a representar al CUIT que factura, y si no lo está, dice dónde arreglarlo.
+
 ## 1.18.0 — 03/12/2026
 **Conexión con ARCA**:
 - **Asistente paso a paso** en Configuración → Facturación electrónica (ARCA), con una tarjeta por ambiente (prueba y producción), barra de avance e instrucciones para cada paso.
