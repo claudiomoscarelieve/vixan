@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const store = require('./db');
 const catalogo = require('./catalogo');
 const correo = require('./correo');
+const privacidad = require('./privacidad');
 
 store.db.exec(`
 CREATE TABLE IF NOT EXISTS tienda_cuentas (
@@ -194,9 +195,10 @@ publico.post('/:tid/registro', responder((req) => {
   if (!d.razon_social) throw error(400, 'Falta la razón social o el nombre del comercio');
   if (!d.nombre) throw error(400, 'Falta tu nombre');
   if (!cuitValido(cuit)) throw error(400, 'Revisá el CUIT: tiene que tener 11 números');
+  const consent = privacidad.consentimientoDeRegistro(t, b); // sin aceptar los términos no hay cuenta
   if (!d.telefono) throw error(400, 'Falta un teléfono de contacto');
   if (store.db.prepare('SELECT id FROM tienda_cuentas WHERE tenant_id=? AND email=?').get(t, email)) throw error(409, 'Ya hay una cuenta con ese email. Ingresá o recuperá tu contraseña.');
-  const extra = { direccion: texto(b.direccion), localidad: texto(b.localidad, 80), provincia: texto(b.provincia, 60), cp: texto(b.cp, 12), condicion_iva: texto(b.condicion_iva, 40), rubro: texto(b.rubro, 80) };
+  const extra = { direccion: texto(b.direccion), localidad: texto(b.localidad, 80), provincia: texto(b.provincia, 60), cp: texto(b.cp, 12), condicion_iva: texto(b.condicion_iva, 40), rubro: texto(b.rubro, 80), consent };
 
   // Se vincula con el cliente que ya exista (por CUIT o email) o se crea uno nuevo
   const clientes = store.list(t, 'clientes');
@@ -206,6 +208,7 @@ publico.post('/:tid/registro', responder((req) => {
   }
   const r = store.db.prepare('INSERT INTO tienda_cuentas (tenant_id, cliente_id, email, pass_hash, estado, nombre, razon_social, cuit, telefono, datos) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(t, cli.id, email, store.hashPassword(String(b.password)), 'pendiente', d.nombre, d.razon_social, cuitConGuiones(cuit), d.telefono, JSON.stringify(extra));
+  store.update(t, 'clientes', cli.id, { acepta_marketing: consent.marketing, marketing_fecha: consent.marketing_fecha, marketing_origen: 'registro en la tienda' });
   const cuenta = store.db.prepare('SELECT * FROM tienda_cuentas WHERE id=?').get(r.lastInsertRowid);
   store.logEvent(t, null, 'tienda_registro', `${d.razon_social} (${email}) pidió una cuenta en la tienda`);
   mailRegistroVendedor(t, cuenta); mailRegistroComprador(t, cuenta);
@@ -226,6 +229,38 @@ publico.get('/:tid/yo', responder((req) => {
   const c = cuentaDeToken(req, req.tenantId);
   if (!c) throw error(401, 'La sesión venció. Volvé a ingresar.');
   return { cuenta: publica(c), ...preciosDeCuenta(req.tenantId, c) };
+}));
+
+// ───────────── Privacidad del comprador ─────────────
+const conSesion = (req) => { const c = cuentaDeToken(req, req.tenantId); if (!c) throw error(401, 'La sesión venció. Volvé a ingresar.'); return c; };
+publico.get('/:tid/mis-datos', responder((req) => privacidad.misDatos(req.tenantId, conSesion(req))));
+publico.post('/:tid/aceptar-terminos', responder((req) => {
+  const c = conSesion(req); const t = req.tenantId;
+  const datos = JSON.parse(c.datos || '{}');
+  datos.consent = { ...(datos.consent || {}), terminos_fecha: new Date().toISOString(), terminos_version: privacidad.paraTienda(t).version };
+  store.db.prepare('UPDATE tienda_cuentas SET datos=? WHERE id=?').run(JSON.stringify(datos), c.id);
+  store.logEvent(t, null, 'privacidad.terminos', { cuenta: c.email, version: datos.consent.terminos_version });
+  return { consent: datos.consent };
+}));
+publico.post('/:tid/novedades', responder((req) => {
+  const c = conSesion(req);
+  privacidad.fijarMarketing(req.tenantId, c.cliente_id, req.body?.acepta === true, 'Mi cuenta');
+  return { acepta: req.body?.acepta === true };
+}));
+publico.post('/:tid/borrar-cuenta', responder((req) => {
+  limitar(req, 'borrar-cuenta', 5);
+  const c = conSesion(req);
+  if (!store.checkPassword(String(req.body?.password || ''), c.pass_hash)) throw error(403, 'La contraseña no es correcta');
+  return privacidad.borrarCuenta(req.tenantId, c);
+}));
+// Baja desde el enlace de un mail (no pide iniciar sesión)
+publico.post('/:tid/baja', responder((req) => {
+  limitar(req, 'baja', 20);
+  const cli = privacidad.clienteDeToken(req.tenantId, req.body?.token);
+  if (!cli) throw error(400, 'El enlace de baja no es válido. Escribinos y te damos de baja.');
+  privacidad.fijarMarketing(req.tenantId, cli.id, false, 'enlace de baja');
+  const m = String(cli.email || '').replace(/^(.).*(@.*)$/, '$1•••$2');
+  return { baja: true, email: m };
 }));
 
 publico.post('/:tid/salir', responder((req) => {

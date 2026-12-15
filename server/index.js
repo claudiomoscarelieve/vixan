@@ -115,12 +115,15 @@ app.use('/api/v1/tienda/publico', cuentas.publico, checkout.publico, fotos.publi
 // Notificaciones de pago de Mercado Pago para la tienda
 app.use('/api/v1/tienda/mp', checkout.webhook);
 
+// Términos y privacidad de Vixan: públicos (se leen desde la pantalla de ingreso)
+app.get('/api/legal', (_req, res) => res.json({ ok: true, data: require('./privacidad').legalVixan() }));
 app.use('/api', auth);
 
 app.get('/api/auth/me', wrap((req) => {
   const t = store.db.prepare('SELECT id, nombre, slug, plan, webhook_key FROM tenants WHERE id=?').get(req.tenantId);
-  return { user: req.user, tenant: t };
+  return { user: req.user, tenant: t, legal: require('./privacidad').estadoLegalUsuario(req.user.id) };
 }));
+app.post('/api/auth/aceptar-terminos', wrap((req) => require('./privacidad').aceptarLegalUsuario(req.tenantId, req.user.id)));
 
 // Cambiar la contraseña propia (cierra las demás sesiones)
 const intentosClave = new Map();
@@ -172,6 +175,7 @@ app.use('/api/tienda/cobros', checkout.panel);
 app.use('/api/tienda/diseno', diseno.panel);
 app.use('/api/envios', require('./envios').panel);
 app.use('/api/cobranzas', require('./cobranzas').panel);
+app.use('/api/privacidad', require('./privacidad').panel);
 app.use('/api/tienda/publicacion', publicador.panel);
 app.use('/api/correo', cuentas.correoRouter);
 app.use('/api/tienda', tienda.router);

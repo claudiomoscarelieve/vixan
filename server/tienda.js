@@ -65,6 +65,8 @@ function catalogoParaTienda(t) {
     tienda: { nombre: cfg.nombre || '', lista: lista.nombre, condiciones },
     // Textos e imágenes cambiados en Ecommerce → Diseño (null: la tienda usa los de su config.json)
     diseno: require('./diseno').paraTienda(t, idPub),
+    // Política de privacidad y términos (Ecommerce → Privacidad) con su versión
+    privacidad: require('./privacidad').paraTienda(t),
     generado: new Date().toISOString(),
     productos,
   };

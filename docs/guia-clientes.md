@@ -314,6 +314,17 @@ Desde **Transporte → Guías y etiquetas** (y desde **Pedidos**) preparás los 
 5. **Seguimiento**: *Cambiar seguimiento…* anota cada movimiento (En camino, En sucursal, No se pudo entregar…). *Entregado* también pasa el pedido a Entregado. Los filtros te muestran los pedidos sin guía o con más de 5 días en camino.
 6. **Transportistas**: en la pestaña *Transportistas* (solo administradores) agregás otros o pegás el enlace de seguimiento del correo con `{guia}` donde va el número. Si no lo cargás, el botón te lleva al sitio del correo y copiás la guía con 📋.
 
+## Privacidad de tus compradores
+
+Vixan te ayuda a cumplir lo básico de la ley de protección de datos (25.326). Los textos son **plantillas orientativas**: leelas, adaptalas a tu negocio y, si podés, que las revise un profesional.
+
+- **Ecommerce → Privacidad**: escribí o ajustá la *Política de privacidad* y los *Términos y condiciones*. Se publican solos en tu tienda (`/privacidad` y `/terminos`) y quedan enlazados en el pie. Si cambiás algo, la versión cambia. *Volver a las plantillas* restaura los textos originales.
+- **Registro de compradores**: para crear la cuenta tienen que tildar que aceptan los términos y la política. Hay una segunda casilla, opcional, para recibir novedades. Abajo de la pantalla ves **quién aceptó y cuándo** (con la versión).
+- **Mi cuenta (en la tienda)**: el comprador puede *Descargar mis datos*, activar o desactivar las novedades y *Borrar mi cuenta*. Al borrar se eliminan el acceso y los datos de contacto; los pedidos y facturas se conservan con el nombre o razón social y el CUIT, como exige la normativa fiscal. No se puede borrar la cuenta si hay pedidos en curso o pagos pendientes.
+- **Mails masivos → Autorizados**: solo aparecen quienes aceptaron recibir novedades. Cada uno tiene su enlace de baja, que tiene que ir en todo mail de marketing que le mandes. Los avisos de pedidos no son marketing. A los clientes que ya tenías cargados no se les puede mandar marketing hasta que acepten.
+- **Cookies**: la tienda usa solo lo necesario para la sesión y el pedido, así que no hace falta un banner. Si más adelante sumás Google Analytics o el píxel de Meta, vas a necesitar uno.
+- **Tu propio ingreso a Vixan**: la primera vez hay que aceptar los términos y la política de Vixan. Se pueden leer desde la pantalla de ingreso.
+
 ## Cobranzas
 
 En **Finanzas → Cobranzas** ves lo que te deben tus clientes y registrás los cobros.

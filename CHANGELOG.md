@@ -4,6 +4,15 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.21.0 — 15/12/2026
+**Privacidad** (Ecommerce → Privacidad, la tienda y el ingreso a Vixan):
+- **Política de privacidad y términos** de tu tienda, con plantilla lista para adaptar (la revisión legal es tuya). Se editan en *Ecommerce → Privacidad*, se publican solos en `/privacidad` y `/terminos` y se enlazan desde el pie de la tienda. Cada cambio genera una versión nueva.
+- **Registro de compradores**: casilla obligatoria para aceptar términos y privacidad, y casilla aparte y opcional para recibir novedades. Queda constancia de quién aceptó, cuándo y qué versión. Las cuentas anteriores ven un aviso para aceptar la próxima vez que entran.
+- **Mi cuenta → Mis datos y privacidad**: el comprador puede descargar sus datos, activar o desactivar las novedades y borrar su cuenta (con contraseña). Se borran el acceso y los datos de contacto; los pedidos y facturas se conservan con nombre o razón social y CUIT por la normativa fiscal. No se puede borrar con pedidos en curso o pagos pendientes.
+- **Novedades solo con permiso**: *Mails masivos → Autorizados* lista únicamente a quienes aceptaron, con su enlace de baja personal (página `/baja` en la tienda) y descarga en CSV. Vixan todavía no envía campañas por sí mismo.
+- **Ingreso a Vixan**: la primera vez (y cada vez que cambien los términos) hay que aceptar los términos y la política de privacidad de Vixan, con constancia. Se pueden leer desde la pantalla de ingreso.
+- *Ecommerce → Privacidad* muestra la versión vigente, cuántos aceptan novedades y la tabla "quién aceptó y cuándo".
+
 ## 1.20.0 — 15/12/2026
 **Cobranzas y conciliación** (Finanzas → Cobranzas, y Contabilidad → Bancos):
 - **Deudores por antigüedad**: lo que te deben los clientes, agrupado por cliente, con tramos (al día, 1 a 30, 31 a 60, 61 a 90 y más de 90 días de atraso), totales y filtros. Cuenta como deuda un pedido sin pagar que no es de Mercado Libre, Mercado Pago ni contra entrega. Vence según el **plazo de pago** del cliente (campo nuevo en su ficha) o el general (7 días, configurable).

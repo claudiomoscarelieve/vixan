@@ -42,6 +42,9 @@ async function exportar(destino = path.join(__dirname, 'dist'), cfg = cargarConf
   }
   pagina('/buscar', v.listado(cfg, fuente, { titulo: 'Buscar', items: [['Buscar']], filtros: { orden: '' }, buscarEnNavegador: true }));
   pagina('/mayoristas', v.mayoristas(cfg, fuente));
+  pagina('/privacidad', v.privacidad(cfg, fuente));
+  pagina('/terminos', v.terminos(cfg, fuente));
+  pagina('/baja', v.baja(cfg, fuente));
   pagina('/cuenta', v.cuenta(cfg, fuente));
   pagina('/cuenta/pedido', v.pedidoCliente(cfg, fuente));
   pagina('/checkout', v.checkout(cfg, fuente));

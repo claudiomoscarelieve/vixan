@@ -16,6 +16,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     await boot();
   } catch (ex) { err.textContent = ex.message; }
 });
+document.querySelectorAll('[data-legal]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); VG.privacidad.verLegal(a.dataset.legal).catch((x) => VG.toast(x.message, true)); }));
 document.getElementById('cambiar-clave').onclick = () => {
   VG.modal({
     title: 'Cambiar contraseña',
@@ -86,7 +87,10 @@ async function boot() {
   try {
     const me = await VG.get('/api/auth/me');
     VG.app.user = me.user; VG.app.tenant = me.tenant;
+    VG.app.legal = me.legal;
   } catch { return VG.showLogin(); }
+  // Primer ingreso (o términos nuevos): hay que aceptar antes de usar Vixan
+  try { await VG.privacidad.exigirAceptacion(VG.app.legal); } catch (e) { console.error(e); }
   document.getElementById('login').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('tenant-name').textContent = VG.app.tenant?.nombre || '';

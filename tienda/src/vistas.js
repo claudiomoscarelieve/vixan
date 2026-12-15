@@ -131,7 +131,7 @@ ${avisos ? `<div class="avisos"><div class="avisos-pista">${avisos}${avisos}</di
   <div><h4>Explorá ${esc(t.nombre)}</h4><a href="/catalogo">Catálogo</a><a href="/novedades">Novedades</a>${cats.slice(0, 3).map((c) => `<a href="/c/${c.slug}">${esc(c.nombre)}</a>`).join('')}</div>
   <div><h4>Tu negocio</h4><a href="/cuenta">Mi cuenta</a><a href="/cuenta#pedidos">Mis pedidos</a><a href="#" data-abrir="favoritos">Favoritos</a><a href="#" data-abrir="pedido">Pedir presupuesto</a></div>
   <div><h4>Atención mayorista</h4>${wa ? `<a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp +${esc(wa)}</a>` : ''}${cfg.contacto?.email ? `<a href="mailto:${esc(cfg.contacto.email)}">${esc(cfg.contacto.email)}</a>` : ''}${cfg.contacto?.direccion ? `<span>${esc(cfg.contacto.direccion)}</span>` : ''}${cfg.contacto?.horario ? `<span>${esc(cfg.contacto.horario)}</span>` : ''}</div>
-</div><div class="envoltura pie-legal"><span>© ${new Date().getFullYear()} ${esc(t.nombre)}. Todos los derechos reservados.</span><span>Tienda creada con <b>Vixan</b></span></div></footer>
+</div><div class="envoltura pie-legal"><span>© ${new Date().getFullYear()} ${esc(t.nombre)}. Todos los derechos reservados.</span><span class="pie-enlaces"><a href="/terminos">Términos y condiciones</a><a href="/privacidad">Política de privacidad</a></span><span>Tienda creada con <b>Vixan</b></span></div></footer>
 
 <div class="velo" data-cerrar></div>
 <aside class="panel panel-izq" id="panel-menu" aria-label="Categorías"><header><h3>Categorías</h3><button type="button" data-cerrar>${ICON.cerrar}</button></header>
@@ -319,6 +319,45 @@ function mayoristas(cfg, fuente) {
   });
 }
 
+// Texto legal escrito en Vixan: "## Título", "- viñeta", **negrita**, *cursiva* y párrafos separados por una línea en blanco
+function textoLegal(s) {
+  const inline = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>');
+  return String(s || '').split(/\n{2,}/).map((bloque) => {
+    const lineas = bloque.split('\n').map((l) => l.trimEnd()).filter(Boolean);
+    return lineas.map((l, i) => {
+      if (/^##\s/.test(l)) return `<h2>${inline(l.replace(/^##\s+/, ''))}</h2>`;
+      if (/^-\s/.test(l)) {
+        const previa = lineas[i - 1] && /^-\s/.test(lineas[i - 1]);
+        const sigue = lineas[i + 1] && /^-\s/.test(lineas[i + 1]);
+        return `${previa ? '' : '<ul>'}<li>${inline(l.replace(/^-\s+/, ''))}</li>${sigue ? '' : '</ul>'}`;
+      }
+      return `<p>${inline(l)}</p>`;
+    }).join('');
+  }).join('');
+}
+const textoNoConfigurado = '<p>Esta tienda todavía no cargó este texto. Si tenés dudas sobre el uso de tus datos, escribinos.</p>';
+function paginaLegal(cfg, fuente, { titulo, texto, actual }) {
+  const l = cfg.legal;
+  return layout(cfg, fuente, {
+    titulo, actual,
+    cuerpo: `<div class="envoltura pagina angosta legal">${migas([[titulo]])}<h1>${esc(titulo)}</h1>
+  ${l?.version ? `<p class="muted legal-version">Versión ${esc(l.version)}${l.actualizado ? ` · actualizada el ${esc(String(l.actualizado).slice(0, 10).split('-').reverse().join('/'))}` : ''}</p>` : ''}
+  ${texto ? textoLegal(texto) : textoNoConfigurado}
+  <p style="margin-top:24px"><a class="btn btn-sec" href="/cuenta">Volver a Mi cuenta</a></p></div>`,
+  });
+}
+const privacidad = (cfg, fuente) => paginaLegal(cfg, fuente, { titulo: 'Política de privacidad', texto: cfg.legal?.politica || '' });
+const terminos = (cfg, fuente) => paginaLegal(cfg, fuente, { titulo: 'Términos y condiciones', texto: cfg.legal?.terminos || cfg.compra?.textoTerminos || '' });
+// Página a la que llega el enlace de "darme de baja" de los mails de novedades
+function baja(cfg, fuente) {
+  return layout(cfg, fuente, {
+    titulo: 'Darme de baja de las novedades',
+    cuerpo: `<div class="envoltura pagina angosta" data-baja-app>${migas([['Darme de baja']])}<h1>Darme de baja de las novedades</h1>
+  <p data-baja-estado>Confirmá para dejar de recibir novedades y ofertas por email. Podés volver a activarlas cuando quieras desde Mi cuenta.</p>
+  <button class="btn" type="button" data-baja-confirmar>Sí, darme de baja</button><p class="form-error" data-error hidden></p></div>`,
+  });
+}
+
 function cuenta(cfg, fuente) {
   const wa = cfg.contacto?.whatsapp;
   const conectada = cfg.vixan?.url && idTienda(cfg);
@@ -363,6 +402,10 @@ function cuenta(cfg, fuente) {
         ${campo('password', 'Contraseña (mínimo 8 caracteres)', 'required type="password" minlength="8" autocomplete="new-password"')}
         ${campo('password2', 'Repetí la contraseña', 'required type="password" minlength="8" autocomplete="new-password"')}
       </div></fieldset>
+      <div class="aceptar">
+        <label class="check"><input type="checkbox" name="acepta_terminos" required> <span>Acepto los <a href="/terminos" target="_blank" rel="noopener">términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>.</span></label>
+        <label class="check"><input type="checkbox" name="acepta_marketing"> <span>Quiero recibir novedades y ofertas por email (opcional). Me puedo dar de baja cuando quiera.</span></label>
+      </div>
       <button class="btn">Crear cuenta</button><p class="form-error" data-error hidden></p>
       <p class="enlaces"><a href="#ingresar">Ya tengo cuenta</a></p>
     </form>
@@ -404,6 +447,24 @@ function cuenta(cfg, fuente) {
     <p>Ya ves tus precios en toda la tienda. Armá tu pedido desde <a href="#" data-abrir="pedido">Mi pedido</a> y confirmalo en <a href="/checkout">Finalizar compra</a>.</p>
     <h2 class="sub">Mis pedidos</h2>
     <div data-mis-pedidos><p class="muted">Cargando…</p></div>
+    <div class="aviso-terminos" data-terminos-pendiente hidden>
+      <p><b>Antes de seguir:</b> aceptá los <a href="/terminos" target="_blank" rel="noopener">términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>.</p>
+      <button class="btn btn-sec" type="button" data-aceptar-terminos>Los acepto</button><p class="form-error" data-error hidden></p>
+    </div>
+    <details class="cambiar-clave" id="privacidad-cuenta"><summary>Mis datos y privacidad</summary>
+      <div class="privacidad-cuenta">
+        <label class="check"><input type="checkbox" data-novedades> <span>Recibir novedades y ofertas por email</span></label>
+        <p class="muted" data-consent-info></p>
+        <div class="toolbar-cuenta"><button class="btn btn-sec" type="button" data-descargar>Descargar mis datos</button><a class="btn btn-sec" href="/privacidad">Política de privacidad</a></div>
+        <details class="borrar-cuenta"><summary>Borrar mi cuenta</summary>
+          <form class="form-cuenta" data-form="borrar">
+            <p>Se borran tu acceso y tus datos de contacto. Los pedidos y facturas ya emitidos se conservan con el nombre o razón social y el CUIT, como exige la normativa fiscal. No se puede deshacer.</p>
+            ${campo('password', 'Tu contraseña para confirmar', 'type="password" autocomplete="current-password" required')}
+            <button class="btn btn-peligro">Borrar mi cuenta definitivamente</button><p class="form-error" data-error hidden></p>
+          </form>
+        </details>
+      </div>
+    </details>
     <details class="cambiar-clave"><summary>Cambiar contraseña</summary>
       <form class="form-cuenta" data-form="clave">
         ${campo('actual', 'Contraseña actual', 'type="password" autocomplete="current-password" required')}
@@ -471,4 +532,4 @@ function placeholder(texto) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="hsl(${tono} 30% 94%)"/><circle cx="200" cy="185" r="92" fill="hsl(${tono} 32% 86%)"/><rect x="128" y="292" width="144" height="14" rx="7" fill="hsl(${tono} 25% 84%)"/><text x="200" y="215" text-anchor="middle" font-family="system-ui,sans-serif" font-size="88" font-weight="600" fill="hsl(${tono} 28% 48%)">${inicial}</text></svg>`;
 }
 
-module.exports = { checkout, pedidoCliente, tarjeta, inicio, listado, categoria, producto, mayoristas, cuenta, noEncontrado, placeholder };
+module.exports = { privacidad, terminos, baja, checkout, pedidoCliente, tarjeta, inicio, listado, categoria, producto, mayoristas, cuenta, noEncontrado, placeholder };

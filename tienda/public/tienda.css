@@ -393,3 +393,17 @@ h2.sub{font-size:19px;margin:26px 0 10px}
 .ojo-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;padding:7px;cursor:pointer;color:color-mix(in srgb,var(--texto) 55%,transparent);display:grid;place-items:center;border-radius:8px}
 .ojo-btn:hover{color:var(--texto);background:var(--fondo-suave)}
 .ojo-btn svg{width:20px;height:20px}
+
+/* Privacidad */
+.form-cuenta .check,.check{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-size:13.5px;font-weight:400;line-height:1.4;cursor:pointer}
+.form-cuenta .check input,.check input{width:auto;margin-top:3px;flex:none;padding:0}
+.aceptar{display:flex;flex-direction:column;gap:10px;margin:4px 0 6px}
+.aviso-terminos{background:var(--fondo-suave);border-radius:var(--radio);padding:14px 16px;margin:16px 0}
+.aviso-terminos p{margin:0 0 10px}
+.privacidad-cuenta{display:flex;flex-direction:column;gap:12px;padding:12px 0}
+.privacidad-cuenta .muted{margin:0}
+.borrar-cuenta summary{color:#b91c1c;cursor:pointer;font-weight:600}
+.btn-peligro{background:#b91c1c;color:#fff}
+.legal h2{font-size:19px;margin:26px 0 8px}.legal p,.legal li{line-height:1.6}.legal ul{padding-left:20px}
+.legal-version{font-size:13px;margin-top:-6px}
+.pie-enlaces{display:flex;gap:16px;flex-wrap:wrap}.pie-enlaces a{color:inherit;text-decoration:underline}

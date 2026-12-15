@@ -332,6 +332,19 @@
     try { aplicarSesion(await api('/yo')); } catch (e) { if (e.status === 401) guardarSesion(''); }
   }
 
+  // ---------- Darse de baja de las novedades (enlace de los mails) ----------
+  const bajaApp = $('[data-baja-app]');
+  if (bajaApp && T.cuentas) {
+    $('[data-baja-confirmar]', bajaApp).addEventListener('click', async (ev) => {
+      const err = $('[data-error]', bajaApp); err.hidden = true;
+      try {
+        await api('/baja', { token: new URLSearchParams(location.search).get('t') || '' });
+        $('[data-baja-estado]', bajaApp).textContent = 'Listo: no vas a recibir más novedades ni ofertas por email. Los avisos de tus pedidos siguen llegando.';
+        ev.target.hidden = true;
+      } catch (e) { err.textContent = e.message; err.hidden = false; }
+    });
+  }
+
   // ---------- Página Mi cuenta ----------
   const app = $('[data-cuenta-app]');
   if (app && T.cuentas) {
@@ -349,7 +362,16 @@
     };
     window.addEventListener('hashchange', rutear);
 
+    const fechaCorta = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR') : '');
+    const pintarPrivacidad = () => {
+      const k = cuenta.consent || {};
+      const nov = $('[data-novedades]', app); if (nov) nov.checked = !!k.marketing;
+      const info = $('[data-consent-info]', app);
+      if (info) info.textContent = k.terminos_fecha ? `Aceptaste los términos y la política de privacidad el ${fechaCorta(k.terminos_fecha)}.` : '';
+      const pend = $('[data-terminos-pendiente]', app); if (pend) pend.hidden = !!k.terminos_fecha;
+    };
     const mostrarCuenta = () => {
+      pintarPrivacidad();
       $$('[data-dato]', app).forEach((x) => { x.textContent = x.dataset.dato === 'lista' ? listaCliente : (cuenta[x.dataset.dato] || ''); });
       if (x0) x0.textContent = (cuenta.nombre || '').split(' ')[0];
       ver('mi-cuenta');
@@ -398,6 +420,31 @@
     enviarForm('clave', async (d, f, ok) => {
       await api('/clave', { actual: d.actual, nueva: d.nueva });
       f.reset(); ok.textContent = 'Contraseña cambiada.'; ok.hidden = false;
+    });
+    const nov = $('[data-novedades]', app);
+    if (nov) nov.addEventListener('change', async () => {
+      try { await api('/novedades', { acepta: nov.checked }); cuenta.consent = { ...(cuenta.consent || {}), marketing: nov.checked }; sessionStorage.removeItem('vt_yo'); aviso(nov.checked ? 'Vas a recibir novedades y ofertas.' : 'Listo: no vas a recibir más novedades.'); }
+      catch (e) { nov.checked = !nov.checked; aviso(e.message); }
+    });
+    const desc = $('[data-descargar]', app);
+    if (desc) desc.addEventListener('click', async () => {
+      try {
+        const d = await api('/mis-datos');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+        a.download = 'mis-datos.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      } catch (e) { aviso(e.message); }
+    });
+    const acep = $('[data-aceptar-terminos]', app);
+    if (acep) acep.addEventListener('click', async () => {
+      const err = $('[data-error]', acep.parentElement); err.hidden = true;
+      try { const r = await api('/aceptar-terminos', {}); cuenta.consent = r.consent; sessionStorage.removeItem('vt_yo'); pintarPrivacidad(); }
+      catch (e) { err.textContent = e.message; err.hidden = false; }
+    });
+    enviarForm('borrar', async (d, f) => {
+      if (!confirm('¿Borrar tu cuenta definitivamente? No se puede deshacer.')) return;
+      const r = await api('/borrar-cuenta', { password: d.password });
+      guardarSesion('');
+      app.innerHTML = `<h1>Tu cuenta fue borrada</h1><p>${esc(r.conservado || 'Eliminamos tus datos.')}</p><p><a class="btn" href="/">Volver al inicio</a></p>`;
     });
     $('[data-salir]', app).addEventListener('click', async () => {
       try { await api('/salir', {}); } catch { /* igual se cierra */ }

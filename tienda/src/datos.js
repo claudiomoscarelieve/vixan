@@ -135,9 +135,12 @@ function aplicarDiseno(config, data) {
   config.paginas = { ...b.paginas, ...(d.paginaMayoristas ? { mayoristas: d.paginaMayoristas } : {}) };
 }
 
+// Política de privacidad y términos escritos en Vixan (Ecommerce → Privacidad)
+function aplicarPrivacidad(config, data) { config.legal = data?.privacidad || null; }
+
 async function crearFuente(config) {
   // config._datos: catálogo ya armado (cuando publica el propio Vixan, no hace falta pedirlo por internet)
-  const cargar = async () => { const data = config._datos || await leerDeVixan(config); aplicarCondiciones(config, data); aplicarDiseno(config, data); return desdeVixan(data); };
+  const cargar = async () => { const data = config._datos || await leerDeVixan(config); aplicarCondiciones(config, data); aplicarDiseno(config, data); aplicarPrivacidad(config, data); return desdeVixan(data); };
   let cache = config.fuente === 'vixan' ? await cargar() : generarDemo();
   return {
     origen: config.fuente === 'vixan' ? 'vixan' : 'demo',
