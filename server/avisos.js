@@ -22,7 +22,7 @@ function mensaje(t, p) {
       if (esRetiro(p)) return null;
       const seg = seguimientoReal(p);
       const transporte = p.transporte || p.empresa_envio || p.transportista || '';
-      return { asunto: `Tu pedido ${p.numero} está en camino`, titulo: 'Tu pedido salió', parrafos: [`${hola} tu pedido ${p.numero} ya fue despachado.`, ...(transporte ? [`Transporte: ${transporte}`] : []), ...(seg ? [`Número de seguimiento: ${seg}`] : [])] };
+      return { asunto: `Tu pedido ${p.numero} está en camino`, titulo: 'Tu pedido salió', parrafos: [`${hola} tu pedido ${p.numero} ya fue despachado.`, ...(transporte ? [`Transporte: ${transporte}`] : []), ...(seg ? [`Número de seguimiento: ${seg}`] : []), ...(seg && require('./envios').urlSeguimiento(t, p) ? [`Seguí tu envío en: ${require('./envios').urlSeguimiento(t, p)}`] : [])] };
     }
     case 'entregado':
       return { asunto: `Tu pedido ${p.numero} fue entregado`, titulo: '¡Pedido entregado!', parrafos: [`${hola} tu pedido ${p.numero} figura como entregado.`, '¡Gracias por tu compra! Si algo no llegó bien, respondé este email.'] };

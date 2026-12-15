@@ -28,7 +28,7 @@ async function imprimir(pedidos, formato) {
     if (formato === 'ticket') return `<div class="lb"><div style="display:flex;justify-content:space-between"><b style="font-size:18px">${esc(t)}</b><span>${esc(p.tipo_envio)}</span></div>
       <hr><div style="font-size:12px">DESTINATARIO</div><div style="font-size:20px;font-weight:800">${esc(p.cliente)}</div><div style="font-size:15px">${esc(p.direccion || '')}</div><div style="font-size:15px">${esc(p.localidad || '')} · CP ${esc(p.cp || '')}</div><div>Tel. ${esc(p.telefono || '—')}</div>
       <hr><div style="font-size:30px;font-weight:900;letter-spacing:1px;text-align:center;font-family:monospace">${esc(p.numero)}</div>
-      <svg viewBox="0 0 300 60" style="width:100%;height:60px">${[...String(p.numero)].map((ch, i) => `<rect x="${i * 300 / String(p.numero).length}" y="0" width="${(ch.charCodeAt(0) % 5) + 2}" height="60"/>`).join('')}</svg>
+      ${VG.envios.barras(String(p.numero), '16mm')}
       <div style="font-size:11px;margin-top:6px">${(p.items || []).length} ítems · ${date(p.fecha)} · Bultos: 1</div></div>`;
     return `<div class="lb"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div>${logo}<h2 style="margin:0">${esc(t)}</h2><div>Remito / Orden de entrega</div></div><div style="text-align:right"><b>Pedido ${esc(p.numero)}</b><br>${date(p.fecha)}<br>${esc(p.plataforma)} · ${esc(p.tipo_envio)}</div></div>
       <hr><b>${esc(p.cliente)}</b><br>${esc(p.direccion || '')} — ${esc(p.localidad || '')} (CP ${esc(p.cp || '')})<br>Tel. ${esc(p.telefono || '—')}
@@ -53,11 +53,12 @@ function verPedido(p, ctx) {
     <div class="grid g3" style="margin-bottom:12px">
       <div><div class="muted small">Cliente</div><b>${esc(p.cliente)}</b><div class="small">${esc(p.direccion || '')} ${esc(p.localidad || '')} ${p.cp ? 'CP ' + esc(p.cp) : ''}</div><div class="small">${esc(p.telefono || '')}</div></div>
       <div><div class="muted small">Canal</div><b>${platIcon(p.plataforma)} ${esc(p.plataforma)}</b><div class="small">${esc(p.cuenta || '')}</div><div class="small">Envío: ${esc(p.tipo_envio)}</div></div>
-      <div><div class="muted small">Estado</div>${VG.estadoBadge(p.estado)} ${tb(p.pago)}<div class="small">Seguimiento: ${esc(p.tracking || 'sin seguimiento')}</div><div class="small">Transportista: ${esc(p.transportista || '—')}</div></div>
+      <div><div class="muted small">Estado</div>${VG.estadoBadge(p.estado)} ${tb(p.pago)}<div class="small">Transportista: ${esc(p.transportista || '—')}${p.servicio_envio ? ' · ' + esc(p.servicio_envio) : ''}${Number(p.bultos) > 1 ? ' · ' + p.bultos + ' bultos' : ''}</div><div class="small">Guía: ${VG.envios.guiaHtml(p)}</div>${p.seguimiento_estado ? `<div class="small">${VG.envios.segBadge(p.seguimiento_estado)}</div>` : ''}</div>
     </div>
     <div class="table-wrap"><table class="t"><thead><tr><th>SKU</th><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Subtotal</th></tr></thead>
     <tbody>${(p.items || []).map((i) => `<tr><td>${esc(i.sku)}</td><td>${esc(i.nombre)}</td><td class="num">${i.cantidad}</td><td class="num">${money(i.precio)}</td><td class="num">${money(i.precio * i.cantidad)}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="4">Total</td><td class="num">${money(p.total)}</td></tr></tfoot></table></div>
+    ${(p.seguimiento_historial || []).length ? `<h3 style="margin:16px 0 8px">Historial de envío</h3>${VG.envios.historialHtml(p)}` : ''}
     <h3 style="margin:16px 0 8px">Cambiar estado</h3><div class="toolbar" data-est></div></div>`);
   const m = VG.modal({ title: `Pedido ${p.numero}`, body, wide: true });
   const est = body.querySelector('[data-est]');
@@ -66,7 +67,7 @@ function verPedido(p, ctx) {
     b.onclick = async () => { await VG.post(`/api/pedidos/${p.id}/estado`, { estado: k }); VG.toast(`Pedido ${p.numero}: ${l}`); m.close(); ctx.reload(); };
     est.appendChild(b);
   }
-  for (const [f, l] of [['a4', 'Imprimir remito'], ['ticket', 'Etiqueta 10x15']]) { const b = VG.h(`<button class="btn small" style="margin-left:auto">${l}</button>`); b.onclick = () => imprimir([p], f); est.appendChild(b); }
+  [['🚚 Despachar / guía', () => { m.close(); VG.envios.despachar([p], ctx.reload); }], ['🏷 Etiqueta de envío', () => VG.envios.etiquetas([p])], ['Imprimir remito', () => imprimir([p], 'a4')], ['Ticket interno 10x15', () => imprimir([p], 'ticket')]].forEach(([l, fn], i) => { const b = VG.h(`<button class="btn small"${i ? '' : ' style="margin-left:auto"'}>${l}</button>`); b.onclick = fn; est.appendChild(b); });
 }
 // Cartel de deuda al cargar un pedido (Configuración → Percepción y deuda)
 function avisoDeuda(formEl, row) {
@@ -103,6 +104,7 @@ const pedidosCrud = {
     const sel = () => ctx.rows.filter((r) => ctx.sel.has(r.id));
     const need = (fn) => () => { if (!ctx.sel.size) return VG.toast('Seleccioná pedidos primero', true); fn(sel()); };
     return [
+      { label: '🏷 Etiqueta de envío', onClick: need((s) => VG.envios.etiquetas(s)) }, { label: '🚚 Despachar…', onClick: need((s) => VG.envios.despachar(s, () => { ctx.sel.clear(); ctx.reload(); })) }, { label: '📋 Planilla de entrega', onClick: need((s) => VG.envios.planilla(s)) },
       { label: '🖨 A4', onClick: need((s) => imprimir(s, 'a4')) }, { label: '🖨 A4 sin precios', onClick: need((s) => imprimir(s, 'a4sp')) }, { label: '🖨 Ticket 10x15', onClick: need((s) => imprimir(s, 'ticket')) },
       { label: '→ Pasar a…', onClick: need(async (s) => {
         const f = [{ k: 'estado', label: 'Nuevo estado', type: 'select', options: Object.entries(VG.ESTADOS).map(([k, [l]]) => [k, l]) }];
@@ -1091,9 +1093,11 @@ const prodOptions = () => (VG.cache.productos || []).map((p) => [p.sku, `${p.sku
 VG.MODULES = [
   { id: 'dashboard', label: 'Inicio', icon: '🏠', group: 'General', title: 'Inicio', desc: 'Resumen de operaciones en tiempo real', render: renderDashboard },
   { id: 'pedidos', label: 'Pedidos', icon: '📦', group: 'General', title: 'Gestión de pedidos', desc: 'Gestioná, imprimí y despachá todos tus pedidos de todos los canales.', tabs: [{ label: 'Pedidos', crud: pedidosCrud }] },
-  { id: 'transporte', label: 'Transporte', icon: '🚚', group: 'General', title: 'Transporte y entregas', desc: 'Seguimiento de despachos, transportistas y comprobantes de entrega.', tabs: [
+  { id: 'transporte', label: 'Transporte', icon: '🚚', group: 'General', title: 'Transporte y entregas', desc: 'Guías y etiquetas de transportistas, seguimiento de despachos y comprobantes de entrega.', tabs: [
     { label: '⚡ Despacho Flex', crud: despachos(true) }, { label: '📦 Otros despachos', crud: despachos(false) },
     { label: '📋 Comprobantes', crud: { entity: 'comprobantes', sort: byDateDesc(), filters: [{ k: 'estado', label: 'Estado' }, { k: 'transportista', label: 'Transportista' }, { k: 'usuario', label: 'Usuario' }], columns: [{ k: 'fecha', label: 'Fecha', fmt: date }, { k: 'pedido', label: 'Pedido' }, { k: 'cliente', label: 'Cliente' }, { k: 'estado', label: 'Estado', fmt: tb }, { k: 'transportista', label: 'Transportista' }, { k: 'recibio', label: 'Recibió' }, { k: 'dni', label: 'DNI' }, { k: 'usuario', label: 'Usuario' }], form: [{ k: 'pedido', label: 'Pedido' }, { k: 'cliente', label: 'Cliente' }, { k: 'fecha', label: 'Fecha', type: 'date' }, { k: 'estado', label: 'Estado', type: 'select', options: ['Entregado', 'Pendiente', 'En camino', 'Cancelado'] }, { k: 'transportista', label: 'Transportista' }, { k: 'recibio', label: 'Recibió' }, { k: 'dni', label: 'DNI' }, { k: 'usuario', label: 'Usuario' }] } },
+    { label: '🏷 Guías y etiquetas', crud: VG.envios.guiasCrud },
+    { label: '🚛 Transportistas', render: VG.envios.tabTransportistas },
     { label: '📮 Cotizador de envíos', render: renderCotizador },
     { label: '📡 Seguimiento', crud: { entity: 'pedidos', canCreate: false, canEdit: false, canDelete: false, sort: byDateDesc(), load: async () => (await VG.get('/api/r/pedidos')).filter((p) => p.estado !== 'cancelado').slice(0, 300), chips: { k: 'estado', options: Object.entries(VG.ESTADOS).filter(([k]) => k !== 'cancelado').map(([k, [l]]) => [k, l]) }, columns: [{ k: 'numero', label: 'Pedido' }, { k: 'fecha', label: 'Fecha', fmt: datetime }, { k: 'plataforma', label: 'Canal' }, { k: 'tipo_envio', label: 'Envío' }, { k: 'cliente', label: 'Cliente' }, { k: 'localidad', label: 'Destino' }, { k: 'estado', label: 'Estado', fmt: VG.estadoBadge }, { k: 'tracking', label: 'Traza', fmt: (v) => (v ? `<code class="k">${esc(v)}</code>` : '—') }], onRow: verPedido } },
   ] },

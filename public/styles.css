@@ -268,3 +268,11 @@ table.diario tr.as td{background:#f8fafc;border-top:2px solid var(--border)}
 .arca-paso summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:10px;list-style:none}.arca-paso summary::-webkit-details-marker{display:none}
 .arca-paso .num{width:24px;height:24px;border-radius:50%;background:var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
 .arca-paso.hecho .num{background:var(--ok,#16a34a);color:#fff}.arca-paso ol{padding-left:18px;margin:6px 0}.arca-paso li{margin:4px 0}
+
+/* Envíos y transportistas */
+.seg-hist{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--border)}
+.seg-hist li{position:relative;padding:4px 0 10px 10px}
+.seg-hist li::before{content:"";position:absolute;left:-20px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--teal);border:2px solid #fff}
+code.k{font-size:12px}
+.env-form{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.env-form label{min-width:0}.env-form input,.env-form select{width:100%;min-width:0}

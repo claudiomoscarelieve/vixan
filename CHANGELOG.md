@@ -4,6 +4,17 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.19.0 — 15/12/2026
+**Etiquetas de transportistas y seguimiento manual** (Transporte y Pedidos):
+- **Transportistas configurables** (Transporte → Transportistas): Correo Argentino, Andreani, OCA y tu flota propia vienen cargados; podés agregar otros. Cada uno puede tener un enlace de seguimiento con `{guia}`.
+- **Despachar** uno o varios pedidos: elegís transportista y servicio (a domicilio / a sucursal), cargás la guía, los bultos y el peso. Con "Marcar como Enviado" descuenta el stock y avisa al comprador de la tienda (ahora el email incluye el enlace de seguimiento).
+- **Etiqueta de 10 x 15 cm por bulto** con código de barras Code 128 real (de la guía, o del pedido si todavía no la tenés), destinatario, remitente, "Bulto 1/3", peso y valor declarado.
+- **Planilla de entrega** por transportista (A4, con totales y firmas) para que el correo te la firme cuando retira.
+- **Cargar guías desde un archivo**: pegás o subís un CSV (pedido + guía), lo revisás antes de aplicar y se cargan todas juntas. No permite repetir una guía del mismo transportista.
+- **Seguimiento manual** con historial por pedido (Despachado, En camino, En sucursal, No se pudo entregar, Devuelto, Entregado), filtros "Sin guía", "En sucursal", "Con problemas" y "Más de 5 días".
+- Nueva pestaña **Transporte → Guías y etiquetas**; los botones también están en Pedidos y en la ficha de cada pedido. Se ve bien en celular.
+- Pendiente para más adelante: conectar las APIs de los correos (etiquetas oficiales y seguimiento automático).
+
 ## 1.18.1 — 03/12/2026
 - ARCA, facturación de empresas: un certificado de otro CUIT (por ejemplo, el de la persona que lo crea en WSASS) ya no se marca como error en "Verificar la conexión". Se confirma que ese certificado está autorizado a representar al CUIT que factura, y si no lo está, dice dónde arreglarlo.
 

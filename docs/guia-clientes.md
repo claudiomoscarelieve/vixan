@@ -303,6 +303,17 @@ Más información en el [manual de WSASS de ARCA](https://www.afip.gob.ar/ws/WSA
 - **Resumen**: un renglón por comprobante con neto e IVA al 21 %, 10,5 %, 27 % y otras alícuotas, no gravado, impuestos internos y total. Las notas de crédito van en negativo.
 - **Detalle**: un renglón por producto de cada comprobante.
 
+## Envíos con transportistas
+
+Desde **Transporte → Guías y etiquetas** (y desde **Pedidos**) preparás los envíos con Correo Argentino, Andreani, OCA o tu propio reparto. Vixan no se conecta a los correos: la guía la cargás vos y el seguimiento lo actualizás a mano.
+
+1. **Despachar**: seleccioná los pedidos y tocá *Despachar…*. Elegí transportista y servicio, cargá la guía, los bultos y el peso. Si dejás tildado *Marcar como Enviado*, se descuenta el stock y, si el pedido es de tu tienda, el comprador recibe el aviso con el enlace de seguimiento.
+2. **Etiqueta**: *Etiquetas* imprime una de 10 x 15 cm por bulto, con código de barras. Si todavía no tenés la guía, sale con el número de pedido.
+3. **Planilla de entrega**: *Planilla de entrega* arma una hoja por transportista con los envíos, los totales y las firmas de quien entrega y quien retira.
+4. **Muchas guías juntas**: *Cargar guías desde un archivo* acepta un CSV con las columnas *pedido* y *guía* (y *transportista* si querés). Primero tocás *Revisar* y ves qué se carga y qué no.
+5. **Seguimiento**: *Cambiar seguimiento…* anota cada movimiento (En camino, En sucursal, No se pudo entregar…). *Entregado* también pasa el pedido a Entregado. Los filtros te muestran los pedidos sin guía o con más de 5 días en camino.
+6. **Transportistas**: en la pestaña *Transportistas* (solo administradores) agregás otros o pegás el enlace de seguimiento del correo con `{guia}` donde va el número. Si no lo cargás, el botón te lleva al sitio del correo y copiás la guía con 📋.
+
 ## Contabilidad
 
 El menú tiene dos grupos para esto, ordenados como en OnBox:
