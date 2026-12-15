@@ -93,8 +93,9 @@ async function reporteContador(r) {
     <h2>Ingresos Brutos ${u.mes ? mesTxt(u.mes) : ''}</h2><table>${fila('Base: ventas netas del mes', u.base_iibb)}${fila('Percepciones de IIBB sufridas', u.percep_iibb)}${fila('Retenciones de IIBB sufridas', u.ret_iibb)}</table>
     <h2>Pendientes</h2><ul>${r.tareas.map((t) => `<li><b>${esc(t.titulo)}</b>: ${esc(t.detalle)}</li>`).join('') || '<li>Sin pendientes.</li>'}</ul>
     <h2>Avisos de los libros</h2><ul>${[...ven.avisos, ...com.avisos].map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
-    <script>onload=()=>print()<\/script></body></html>`);
+    </body></html>`);
   w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400); // la CSP no permite scripts dentro de la ventana
 }
 
 // ═════════ Posición mensual ═════════

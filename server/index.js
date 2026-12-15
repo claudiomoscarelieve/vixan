@@ -26,7 +26,15 @@ const app = express();
 app.disable('x-powered-by');
 // Detrás de Caddy (y de Cloudflare): la IP real del visitante viene en los encabezados del proxy
 app.set('trust proxy', 'loopback');
-const ipDe = (req) => String(req.headers['cf-connecting-ip'] || req.ip || '');
+// El encabezado de Cloudflare solo se cree si la conexión viene de Caddy (loopback) y trae un valor con forma de IP
+const ipDe = (req) => { const h = String(req.headers['cf-connecting-ip'] || ''); return /^[0-9a-fA-F:.]{3,45}$/.test(h) ? h : String(req.ip || ''); };
+// Encabezados de seguridad en todas las respuestas
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()', 'Content-Security-Policy': CSP });
+  if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=15552000');
+  next();
+});
 app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 // Entidades que el CRUD genérico acepta (todo lo demás se rechaza)
@@ -72,25 +80,30 @@ function auth(req, res, next) {
 }
 const onlyRoles = (...roles) => (req, res, next) => (roles.includes(req.user.rol) ? next() : res.status(403).json({ ok: false, error: 'Sin permiso' }));
 const ok = (res, data) => res.json({ ok: true, data });
-const wrap = (fn) => (req, res) => { try { const r = fn(req, res); if (r !== undefined) ok(res, r); } catch (e) { console.error(e); res.status(500).json({ ok: false, error: e.message }); } };
+const wrap = (fn) => (req, res) => { try { const r = fn(req, res); if (r !== undefined) ok(res, r); } catch (e) { console.error(e); res.status(e.status >= 400 && e.status < 500 ? e.status : 500).json({ ok: false, error: e.status >= 400 && e.status < 500 || !/SQLITE|ENOENT|EACCES|Cannot |undefined|is not|\n\s+at /.test(e.message) ? e.message : 'Error interno. Probá de nuevo; si sigue, avisanos.' }); } };
 
 // Límite simple de intentos de login por IP
 const attempts = new Map();
+const intentosEmail = new Map(); // bloqueo temporal por cuenta: frena claves adivinadas desde muchas IP
 app.post('/api/auth/login', (req, res) => {
   const ip = ipDe(req);
   const a = attempts.get(ip) || { n: 0, t: Date.now() };
   if (Date.now() - a.t > 15 * 60000) { a.n = 0; a.t = Date.now(); }
   if (a.n >= 10) return res.status(429).json({ ok: false, error: 'Demasiados intentos. Probá en 15 minutos.' });
   const { email, password } = req.body || {};
+  const ek = String(email || '').trim().toLowerCase();
+  const ae = intentosEmail.get(ek) || { n: 0, t: Date.now() };
+  if (Date.now() - ae.t > 15 * 60000) { ae.n = 0; ae.t = Date.now(); }
+  if (ae.n >= 20) return res.status(429).json({ ok: false, error: 'Demasiados intentos. Probá en 15 minutos.' });
   const u = store.db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(String(email || '').trim());
   if (!u || !u.activo || !store.checkPassword(String(password || ''), u.pass_hash)) {
-    a.n++; attempts.set(ip, a);
+    a.n++; attempts.set(ip, a); ae.n++; intentosEmail.set(ek, ae);
     return res.status(401).json({ ok: false, error: 'Usuario o contraseña incorrectos' });
   }
   if (u.rol !== 'superadmin' && !store.db.prepare('SELECT activo FROM tenants WHERE id=?').get(u.tenant_id)?.activo) {
     return res.status(403).json({ ok: false, error: 'La cuenta está suspendida. Contactá a Vixan.' });
   }
-  attempts.delete(ip);
+  attempts.delete(ip); intentosEmail.delete(ek);
   let tenantId = u.tenant_id;
   if (!tenantId) tenantId = store.db.prepare('SELECT id FROM tenants ORDER BY id LIMIT 1').get()?.id || null;
   const token = crypto.randomBytes(32).toString('hex');

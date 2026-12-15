@@ -79,7 +79,8 @@ publicRouter.post('/woocommerce/:key', (req, res) => {
   const t = tenantByKey(req.params.key);
   if (!t) return res.status(404).end();
   const secret = (store.getSettings(t.id).woo || {}).webhook_secret;
-  if (secret) {
+  if (!secret) return res.status(401).json({ ok: false, error: 'Falta el secreto del webhook: cargalo en Integraciones' });
+  {
     const sig = crypto.createHmac('sha256', secret).update(req.rawBody || '').digest('base64');
     const recv = String(req.headers['x-wc-webhook-signature'] || '');
     if (sig.length !== recv.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(recv))) return res.status(401).json({ ok: false, error: 'Firma inválida' });

@@ -86,7 +86,8 @@ async function facturaHTML(t, id) {
     ${leyendas.map((l) => `<div class="ley">${esc(l)}</div>`).join('')}
     <div class="pie">${qr ? `<div style="width:110px">${qr}</div>` : ''}<div><b>Comprobante autorizado por ARCA</b><div><b>CAE N°:</b> ${esc(f.cae || '—')}</div><div><b>Vencimiento del CAE:</b> ${fecha(f.cae_vto)}</div></div></div>
   </div>
-  <p class="noprint" style="text-align:center"><button onclick="print()" style="padding:8px 18px;font-size:14px">Imprimir / guardar PDF</button></p>
+  <p class="noprint" style="text-align:center"><button data-imprimir style="padding:8px 18px;font-size:14px">Imprimir / guardar PDF</button></p>
+  <script src="/imprimir.js"></script>
   </body></html>`;
 }
 module.exports = { facturaHTML };

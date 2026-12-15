@@ -145,8 +145,9 @@ VG.exportPDF = (title, cols, rows) => {
   w.document.write(`<html><head><title>${VG.esc(title)}</title><style>body{font-family:system-ui;font-size:11px;padding:20px}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:5px;text-align:left}th{background:#f1f5f9}</style></head><body>
     <h2>${VG.esc(title)}</h2><div>${VG.esc(VG.app.tenant?.nombre || '')} · ${new Date().toLocaleString('es-AR')}</div>
     <table><tr>${cols.map((c) => `<th>${VG.esc(c.label)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${cols.map((c) => `<td>${VG.esc(VG.cellText(c, r))}</td>`).join('')}</tr>`).join('')}</table>
-    <script>onload=()=>print()<\/script></body></html>`);
+    </body></html>`);
   w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400); // la CSP no permite scripts dentro de la ventana
 };
 VG.download = (filename, content, type) => {
   const a = document.createElement('a');

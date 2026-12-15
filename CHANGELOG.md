@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.21.1 — 15/12/2026
+**Seguridad** (revisión contra una lista de 20 puntos comunes):
+- **Encabezados de seguridad** en todas las respuestas: política de contenido (solo scripts propios), no adivinar tipos de archivo, no abrir Vixan dentro de otros sitios, referrer y permisos acotados, y HTTPS estricto en producción. Los botones de imprimir y exportar a PDF siguen funcionando.
+- **Dependencias actualizadas**: `basic-ftp` (publicación de la tienda por FTP) y `node-forge` (firma de ARCA). `npm audit` queda en 0 vulnerabilidades.
+- **Errores**: si algo falla por dentro, el usuario ve un mensaje genérico; el detalle queda solo en el registro del servidor.
+- **WooCommerce**: el webhook ahora exige el secreto (Integraciones → WooCommerce). Sin secreto, Vixan lo rechaza. Los pedidos se siguen trayendo igual cada 5 minutos por la sincronización.
+- **Ingreso**: bloqueo temporal por cuenta tras 20 intentos fallidos (además del límite por IP) y la IP que informa Cloudflare solo se acepta si tiene forma de IP.
+
 ## 1.21.0 — 15/12/2026
 **Privacidad** (Ecommerce → Privacidad, la tienda y el ingreso a Vixan):
 - **Política de privacidad y términos** de tu tienda, con plantilla lista para adaptar (la revisión legal es tuya). Se editan en *Ecommerce → Privacidad*, se publican solos en `/privacidad` y `/terminos` y se enlazan desde el pie de la tienda. Cada cambio genera una versión nueva.
