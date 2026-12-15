@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.20.0 — 15/12/2026
+**Cobranzas y conciliación** (Finanzas → Cobranzas, y Contabilidad → Bancos):
+- **Deudores por antigüedad**: lo que te deben los clientes, agrupado por cliente, con tramos (al día, 1 a 30, 31 a 60, 61 a 90 y más de 90 días de atraso), totales y filtros. Cuenta como deuda un pedido sin pagar que no es de Mercado Libre, Mercado Pago ni contra entrega. Vence según el **plazo de pago** del cliente (campo nuevo en su ficha) o el general (7 días, configurable).
+- **Recibos de cobro**: un cobro se aplica a uno o varios pedidos del mismo cliente (paga primero los más viejos y se puede ajustar), acepta cobros parciales, forma de pago, cuenta y referencia, y se imprime en A4. El pedido pasa a Pagado cuando se completa. Los recibos se pueden anular (si no están conciliados con el banco) y los pedidos vuelven a figurar con deuda.
+- **Recordatorios por email**: a uno o a varios clientes con el detalle de lo que deben, tus datos para pagar y un texto opcional. Muestra la vista previa, avisa quiénes no tienen email y no vuelve a avisar antes de 3 días salvo que lo fuerces.
+- **Conciliación**: los recibos aparecen como coincidencias en Bancos (un depósito puede cubrir varios pedidos). En Mercado Pago, si el neto acreditado es hasta 30 % menor que la venta, se propone como "venta menos comisión" y al conciliar la comisión queda registrada como gasto (se borra si deshacés la conciliación). Un mismo cobro ya no se puede conciliar dos veces.
+- Se ve bien en celular. Los datos de demostración incluyen deudores para probar.
+
 ## 1.19.0 — 15/12/2026
 **Etiquetas de transportistas y seguimiento manual** (Transporte y Pedidos):
 - **Transportistas configurables** (Transporte → Transportistas): Correo Argentino, Andreani, OCA y tu flota propia vienen cargados; podés agregar otros. Cada uno puede tener un enlace de seguimiento con `{guia}`.

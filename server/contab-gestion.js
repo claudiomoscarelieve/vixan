@@ -302,10 +302,13 @@ function subirExtracto(t, { banco_id, nombre, contenido }) {
   return { nuevos, repetidos, desde: movs.map((m) => m.fecha).sort()[0], hasta: movs.map((m) => m.fecha).sort().pop() };
 }
 // Todo lo que el sistema sabe que pasó por el banco y que puede explicar un movimiento del extracto
-function candidatosBanco(t) {
+function candidatosBanco(t, banco_id) {
   const out = [];
-  for (const m of store.list(t, 'caja_movimientos')) if (m.metodo !== 'Efectivo' && n0(m.monto)) out.push({ tipo: 'caja', id: m.id, fecha: dia(m.fecha), importe: r2(m.monto), detalle: `Flujo de caja · ${m.tipo}: ${m.concepto || m.categoria || ''}` });
-  for (const p of store.list(t, 'pedidos')) if (p.pago === 'Pagado' && p.estado !== 'cancelado' && p.metodo_pago !== 'Efectivo contra entrega' && n0(p.total)) out.push({ tipo: 'pedido', id: p.id, fecha: dia(p.fecha_pago || p.fecha), importe: r2(p.total), detalle: `Cobro del pedido ${p.numero} · ${p.cliente}` });
+  // Los gastos que Vixan crea al conciliar una comisión (origen 'Conciliación') ya están explicados por esa conciliación
+  for (const m of store.list(t, 'caja_movimientos')) if (m.metodo !== 'Efectivo' && m.origen !== 'Conciliación' && n0(m.monto)) out.push({ tipo: 'caja', id: m.id, fecha: dia(m.fecha), importe: r2(m.monto), detalle: `Flujo de caja · ${m.tipo}: ${m.concepto || m.categoria || ''}` });
+  for (const p of store.list(t, 'pedidos')) if (p.pago === 'Pagado' && p.estado !== 'cancelado' && p.metodo_pago !== 'Efectivo contra entrega' && n0(p.total) && !(n0(p.cobrado) > 0)) out.push({ tipo: 'pedido', id: p.id, fecha: dia(p.fecha_pago || p.fecha), importe: r2(p.total), detalle: `Cobro del pedido ${p.numero} · ${p.cliente}` });
+  // Cobros registrados con recibo (Cobranzas): un solo movimiento del banco puede cubrir varios pedidos
+  for (const r of store.list(t, 'recibos')) if (!r.anulado && !['Efectivo', 'Cheque'].includes(r.metodo) && n0(r.importe) && (!r.banco_id || !banco_id || Number(r.banco_id) === Number(banco_id))) out.push({ tipo: 'recibo', id: r.id, fecha: dia(r.fecha), importe: r2(r.importe), detalle: `Recibo ${r.numero} · ${r.cliente}${(r.aplicaciones || []).length > 1 ? ` (${r.aplicaciones.length} pedidos)` : ''}` });
   for (const c of store.list(t, 'cheques')) for (const h of c.historial || []) {
     if (h.accion === 'depositar') out.push({ tipo: 'cheque', id: `${c.id}-dep`, fecha: dia(h.fecha), importe: c.importe, detalle: `Depósito cheque ${c.numero} · ${c.librador}` });
     if (h.accion === 'debitar') out.push({ tipo: 'cheque', id: `${c.id}-deb`, fecha: dia(h.fecha), importe: -c.importe, detalle: `Débito cheque propio ${c.numero} · ${c.beneficiario}` });
@@ -323,10 +326,18 @@ function bancosResumen(t, { banco_id, desde, hasta } = {}) {
   const bancoSel = banco_id ? Number(banco_id) : (bancos.find((b) => movsTodos.some((m) => Number(m.banco_id) === b.id)) || bancos[0])?.id;
   const movs = movsTodos.filter((m) => Number(m.banco_id) === Number(bancoSel)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
   const usados = new Set(movsTodos.filter((m) => m.estado === 'conciliado' && m.match).map((m) => `${m.match.tipo}|${m.match.id}`));
-  const cand = candidatosBanco(t).filter((c) => !usados.has(`${c.tipo}|${c.id}`));
+  const cand = candidatosBanco(t, bancoSel).filter((c) => !usados.has(`${c.tipo}|${c.id}`));
+  const billetera = /billetera/i.test(bancos.find((b) => b.id === bancoSel)?.tipo || '');
   const filas = movs.filter((m) => enRango(m.fecha, desde, hasta)).map((m) => {
     if (m.estado !== 'pendiente') return m;
     const sug = cand.filter((c) => Math.abs(c.importe - m.importe) < 0.01 && Math.abs(diasEntre(c.fecha, m.fecha)) <= 2);
+    if (!sug.length && billetera && m.importe > 0) {
+      // Mercado Pago acredita el neto: la venta menos su comisión (hasta 30 %), a veces días después
+      const conCom = cand.filter((c) => (c.tipo === 'pedido' || c.tipo === 'recibo') && c.importe - m.importe > 0.01 && m.importe >= c.importe * 0.7 && diasEntre(m.fecha, c.fecha) >= -1 && diasEntre(m.fecha, c.fecha) <= 20)
+        .map((c) => ({ ...c, comision: r2(c.importe - m.importe), detalle: `${c.detalle} · comisión ${r2(c.importe - m.importe).toLocaleString('es-AR')} (${r2((c.importe - m.importe) / c.importe * 100)} %)` }));
+      conCom.sort((x, y) => x.comision - y.comision);
+      if (conCom.length) return { ...m, sugerencias: conCom.slice(0, 5), coincidencia: 'comision' };
+    }
     return { ...m, sugerencias: sug.slice(0, 5), coincidencia: sug.length === 1 ? 'alta' : sug.length ? 'media' : null };
   });
   const pend = filas.filter((m) => m.estado === 'pendiente');
@@ -340,11 +351,25 @@ function bancosResumen(t, { banco_id, desde, hasta } = {}) {
 function conciliar(t, id, match) {
   const m = store.get(t, 'banco_movimientos', id);
   if (!m) throw new Error('No existe el movimiento');
-  if (!match) return store.update(t, 'banco_movimientos', id, { estado: 'pendiente', match: null });
+  if (!match) {
+    if (m.match?.caja_id) store.remove(t, 'caja_movimientos', m.match.caja_id); // la comisión que se había registrado
+    return store.update(t, 'banco_movimientos', id, { estado: 'pendiente', match: null });
+  }
   if (match === 'ignorar') return store.update(t, 'banco_movimientos', id, { estado: 'ignorado', match: null });
-  const c = candidatosBanco(t).find((x) => x.tipo === match.tipo && String(x.id) === String(match.id));
+  const c = candidatosBanco(t, m.banco_id).find((x) => x.tipo === match.tipo && String(x.id) === String(match.id));
   if (!c) throw new Error('Ese movimiento del sistema ya no existe');
-  if (Math.abs(c.importe - m.importe) >= 0.01) throw new Error('Los importes no coinciden');
+  if (m.estado === 'conciliado' && m.match) throw new Error('Ese movimiento del banco ya está conciliado');
+  if (store.list(t, 'banco_movimientos').some((x) => x.estado === 'conciliado' && x.match && x.match.tipo === c.tipo && String(x.match.id) === String(c.id))) throw new Error('Eso ya está conciliado con otro movimiento del banco');
+  const exacto = Math.abs(c.importe - m.importe) < 0.01;
+  if (!exacto) {
+    // Solo se acepta la diferencia como comisión en una billetera (Mercado Pago), entre 0 y 30 % de la venta
+    const banco = store.get(t, 'bancos', m.banco_id);
+    const dif = r2(c.importe - m.importe);
+    if (!(/billetera/i.test(banco?.tipo || '') && ['pedido', 'recibo'].includes(c.tipo) && m.importe > 0 && dif > 0.01 && m.importe >= c.importe * 0.7)) throw new Error('Los importes no coinciden');
+    // La comisión pasa a Flujo de caja como gasto, así el resultado y el diario quedan bien
+    const caja = store.create(t, 'caja_movimientos', { fecha: m.fecha, tipo: 'Gasto', categoria: 'Comisiones de plataforma', concepto: `Comisión Mercado Pago · ${c.detalle.split(' · comisión')[0]}`, monto: -dif, metodo: 'Mercado Pago', origen: 'Conciliación', confirmado: true });
+    return store.update(t, 'banco_movimientos', id, { estado: 'conciliado', match: { tipo: c.tipo, id: c.id, detalle: c.detalle.split(' · comisión')[0], fecha: c.fecha, comision: dif, caja_id: caja.id } });
+  }
   return store.update(t, 'banco_movimientos', id, { estado: 'conciliado', match: { tipo: c.tipo, id: c.id, detalle: c.detalle, fecha: c.fecha } });
 }
 function conciliarAltas(t, banco_id) {

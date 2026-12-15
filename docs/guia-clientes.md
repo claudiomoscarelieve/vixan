@@ -314,6 +314,19 @@ Desde **Transporte → Guías y etiquetas** (y desde **Pedidos**) preparás los 
 5. **Seguimiento**: *Cambiar seguimiento…* anota cada movimiento (En camino, En sucursal, No se pudo entregar…). *Entregado* también pasa el pedido a Entregado. Los filtros te muestran los pedidos sin guía o con más de 5 días en camino.
 6. **Transportistas**: en la pestaña *Transportistas* (solo administradores) agregás otros o pegás el enlace de seguimiento del correo con `{guia}` donde va el número. Si no lo cargás, el botón te lleva al sitio del correo y copiás la guía con 📋.
 
+## Cobranzas
+
+En **Finanzas → Cobranzas** ves lo que te deben tus clientes y registrás los cobros.
+
+- **Deudores**: cada cliente con lo que debe, cuánto está vencido y hace cuántos días. Los botones de arriba filtran por antigüedad (1 a 30, 31 a 60, 61 a 90, más de 90 días). *Detalle* muestra los pedidos. Cuentan como deuda los pedidos sin pagar que no son de Mercado Libre, Mercado Pago ni contra entrega.
+- **Cobrar**: elegí la forma de pago, la cuenta donde entró la plata y el importe. Se aplica primero a los pedidos más viejos; podés cambiar cuánto va a cada uno y cobrar de a partes. Cuando un pedido queda completo pasa a *Pagado*. Se imprime el **recibo** en A4.
+- **Recibos**: lista de todos los cobros. Si te equivocaste, *Anular* deja los pedidos otra vez con deuda (no se puede si el cobro ya está conciliado con el banco: primero deshacé esa conciliación).
+- **Recordatorios**: tildá clientes y tocá *Enviar recordatorio* (sin tildar, va a todos los que tienen atraso). Necesitás tener configurado el correo. No se le vuelve a avisar a alguien antes de 3 días, salvo que lo indiques.
+- **Configuración**: plazo de pago general (días), tus datos para pagar y un texto adicional para el recordatorio. El plazo de cada cliente se carga en su ficha (*Plazo de pago*).
+
+### Conciliar con el banco o Mercado Pago
+En **Contabilidad → Bancos** subís el extracto (CSV o Excel con *fecha* e *importe*, o *débito* y *crédito*) de cada cuenta, incluida la de Mercado Pago, y Vixan propone con qué cobro coincide cada línea. Los recibos de Cobranzas aparecen como opción, y un solo depósito puede cubrir varios pedidos. En Mercado Pago, si lo acreditado es menos que la venta (hasta 30 % menos), Vixan lo propone como "venta menos comisión" y, al conciliar, anota la comisión como gasto.
+
 ## Contabilidad
 
 El menú tiene dos grupos para esto, ordenados como en OnBox:

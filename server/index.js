@@ -171,6 +171,7 @@ app.use('/api/tienda/cuentas', cuentas.panel);
 app.use('/api/tienda/cobros', checkout.panel);
 app.use('/api/tienda/diseno', diseno.panel);
 app.use('/api/envios', require('./envios').panel);
+app.use('/api/cobranzas', require('./cobranzas').panel);
 app.use('/api/tienda/publicacion', publicador.panel);
 app.use('/api/correo', cuentas.correoRouter);
 app.use('/api/tienda', tienda.router);

@@ -89,11 +89,13 @@ function seedDemo(t) {
     else estado = pick(['pendiente', 'para_armar', 'para_despachar']);
     const tipo = pick(envios[plat]);
     const tr = tipo === 'OCA' ? transportistas[2] : tipo === 'Andreani' ? transportistas[3] : pick(transportistas.slice(0, 2));
+    // Algunos pedidos entregados de tiendas propias quedan sin pagar: sirven de demo para Cobranzas
+    const impago = plat !== 'Mercado Libre' && ['entregado', 'enviado'].includes(estado) && rnd() < 0.2;
     C('pedidos', {
       numero: plat === 'Mercado Libre' ? `ML-2000${int(10000000, 99999999)}` : plat === 'WooCommerce' ? `WC-${5200 + i}` : `VG-${1001 + i}`,
       fecha: fecha.toISOString(), plataforma: plat, cuenta: plat === 'Mercado Libre' ? 'INSUMOSDEMO' : plat, tipo_envio: tipo, cliente: cli.nombre, cliente_id: cli.id,
-      items, total, deposito: tipo === 'Full' ? 'Fulfillment ML' : 'Central', pago: estado === 'pendiente' && rnd() > 0.5 ? 'Pendiente' : 'Pagado',
-      metodo_pago: plat === 'Mercado Libre' ? 'Mercado Pago' : pick(['Transferencia', 'Mercado Pago', 'Efectivo contra entrega']),
+      items, total, deposito: tipo === 'Full' ? 'Fulfillment ML' : 'Central', pago: impago || (estado === 'pendiente' && rnd() > 0.5) ? 'Pendiente' : 'Pagado',
+      metodo_pago: plat === 'Mercado Libre' ? 'Mercado Pago' : impago ? pick(['Transferencia', 'A coordinar']) : pick(['Transferencia', 'Mercado Pago', 'Efectivo contra entrega']),
       estado, tracking: ['enviado', 'entregado'].includes(estado) && rnd() > 0.04 ? `VG${String(100000 + i)}` : '',
       direccion: cli.direccion, localidad: cli.localidad, cp: cli.cp, telefono: cli.telefono, transportista: tr[0], tel_transportista: tr[1],
       eta: ymd(fecha.getTime() + int(1, 4) * DAY), comision: plat === 'Mercado Libre' ? Math.round(total * 0.14) : plat === 'Tienda Nube' ? Math.round(total * 0.03) : 0,

@@ -276,3 +276,17 @@ table.diario tr.as td{background:#f8fafc;border-top:2px solid var(--border)}
 code.k{font-size:12px}
 .env-form{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .env-form label{min-width:0}.env-form input,.env-form select{width:100%;min-width:0}
+
+/* Cobranzas */
+.deudor{margin-bottom:10px;padding:12px 14px}
+.deudor-cab{display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center}
+.deudor-sel{display:flex;align-items:center;cursor:pointer}
+.deudor-monto{text-align:right;font-size:17px}
+.deudor-acc{display:flex;gap:6px}
+.deudor-det{margin-top:10px;border-top:1px solid var(--border);padding-top:8px}
+.deudor-ped{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:5px 0;font-size:13.5px}
+.cobro-lista{border:1px solid var(--border);border-radius:8px}
+.cobro-fila{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--border)}
+.cobro-fila:last-child{border-bottom:0}.cobro-fila input{width:120px;flex:none}
+@media (max-width:640px){.deudor-cab{grid-template-columns:auto 1fr;}.deudor-monto{text-align:left;grid-column:2}.deudor-acc{grid-column:1/-1}.deudor-acc .btn{flex:1}.cobro-fila input{width:100px}}
+.cobro-fila input,.cobro-lista+div input,.card input[data-m],label input[data-n],label input[data-m]{padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;font-family:inherit;background:#fff}
