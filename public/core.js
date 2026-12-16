@@ -211,7 +211,9 @@ VG.crud = (el, cfg) => {
     const btns = [];
     if (cfg.toolbar) btns.push(...cfg.toolbar(ctx));
     if (cfg.selectable && cfg.canDelete !== false) btns.push({ label: `🗑 Eliminar (${ctx.sel.size})`, disabled: !ctx.sel.size, onClick: async () => { if (!VG.confirm(`¿Eliminar ${ctx.sel.size} registros?`)) return; await VG.post(`/api/r/${cfg.entity}/bulk-delete`, { ids: [...ctx.sel] }); ctx.sel.clear(); VG.toast('Eliminados'); load(); } });
-    btns.push({ label: 'Excel', onClick: () => VG.exportExcel(cfg.entity, exportCols(), ctx.filtered) });
+    // Excel y CSV llevan todas las columnas si la pantalla define `exportColumns`; el PDF lleva las que se ven en la tabla
+    btns.push({ label: 'Excel', onClick: () => VG.exportExcel(cfg.entity, exportColsFull(), ctx.filtered) });
+    btns.push({ label: 'CSV', onClick: () => VG.exportCSV(cfg.entity, exportColsFull(), ctx.filtered) });
     btns.push({ label: 'PDF', onClick: () => VG.exportPDF(cfg.title || cfg.entity, exportCols(), ctx.filtered) });
     if (cfg.form && cfg.canCreate !== false) btns.push({ label: cfg.newLabel || '+ Nuevo', primary: true, onClick: () => openForm(null) });
     for (const b of btns) {
@@ -219,6 +221,7 @@ VG.crud = (el, cfg) => {
       e.disabled = !!b.disabled; e.onclick = () => b.onClick(ctx); right.appendChild(e);
     }
   };
+  const exportColsFull = () => (cfg.exportColumns ? cfg.exportColumns(ctx) : exportCols());
   const exportCols = () => cols.filter((c) => c.label && c.export !== false).map((c) => ({ label: c.label, get: c.get || ((r) => (c.fmt ? stripHtml(c.fmt(r[c.k], r)) : r[c.k])) }));
   const stripHtml = (s) => String(s ?? '').replace(/<[^>]+>/g, '');
 

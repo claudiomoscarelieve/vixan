@@ -123,6 +123,10 @@ const COLUMNAS = {
   ean: ['ean', 'codigo de barras', 'codigo de barras ean'],
   imagenes: ['fotos', 'imagenes', 'imagen', 'foto', 'fotos una direccion https por linea'],
   peso_kg: ['peso', 'peso kg'],
+  stock_minimo: ['stock minimo', 'minimo'],
+  sku_proveedor: ['sku del proveedor', 'sku proveedor', 'codigo del proveedor'],
+  largo: ['largo', 'largo cm'], ancho: ['ancho', 'ancho cm'], alto: ['alto', 'alto cm'],
+  litros: ['litros', 'litros por unidad'],
 };
 const ALIAS = new Map(Object.entries(COLUMNAS).flatMap(([k, l]) => l.map((a) => [a, k])));
 
@@ -170,8 +174,8 @@ function importar(t, { nombre, contenido, probar = true, publicar = true, stockI
 
     const datos = {};
     const texto = (k) => { if (d[k] !== undefined && String(d[k]).trim() !== '') datos[k] = String(d[k]).trim(); };
-    ['nombre', 'categoria', 'subcategoria', 'descripcion', 'marca', 'fabricante', 'ean'].forEach(texto);
-    for (const k of ['precio', 'precio_anterior', 'costo', 'peso_kg', 'venta_multiplo']) {
+    ['nombre', 'categoria', 'subcategoria', 'descripcion', 'marca', 'fabricante', 'ean', 'sku_proveedor'].forEach(texto);
+    for (const k of ['precio', 'precio_anterior', 'costo', 'peso_kg', 'venta_multiplo', 'stock_minimo', 'largo', 'ancho', 'alto', 'litros']) {
       if (d[k] === undefined || String(d[k]).trim() === '') continue;
       const v = numero(d[k]);
       if (Number.isNaN(v) || v < 0) { res.errores.push({ fila: n, sku, error: `${k.replace('_', ' ')} no es un número: "${d[k]}"` }); return; }

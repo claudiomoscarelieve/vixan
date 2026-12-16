@@ -151,6 +151,7 @@ function tabCatalogo(el) {
     ],
     rowActions: (r, ctx) => [{ label: 'Detalles', onClick: () => detalle(r, ctx) }, { label: '📷 Fotos', onClick: () => modalFotos(r, ctx) }],
     form: formProducto,
+    exportColumns: () => columnasExportar(),
     beforeSave: (d, row) => { if (!row && d.tipo !== 'unidad') d.componentes = []; return d; },
     toolbar: (ctx) => [
       { label: '🔄 Recalcular precios', onClick: async () => { if (!VG.confirm('Recalcula todos los precios que siguen al markup (costo final × markup) y le pone a cada combo y caja la suma de sus componentes. Los productos con precio fijo quedan igual. ¿Seguimos?')) return; const r = await VG.post('/api/catalogo/recalcular'); VG.toast(`Listo: ${r.precios} precios y ${r.combos} combos/cajas actualizados`); ctx.reload(); } },
@@ -162,11 +163,30 @@ function tabCatalogo(el) {
 }
 
 // ═════════════ Importar productos desde Excel / CSV ═════════════
-const PLANTILLA = [
-  { label: 'SKU', ej: 'BZ-0001' }, { label: 'Nombre', ej: 'Vaso nórdico 350 ml' }, { label: 'Categoría', ej: 'Bazar' }, { label: 'Subcategoría', ej: 'Vasos' },
-  { label: 'Precio', ej: '9700' }, { label: 'Precio anterior', ej: '' }, { label: 'Se vende por bulto de', ej: '6' }, { label: 'Novedad', ej: 'Sí' },
-  { label: 'Stock', ej: '120' }, { label: 'Costo', ej: '5200' }, { label: 'Marca', ej: '' }, { label: 'Descripción', ej: 'Vaso de vidrio templado, apto lavavajillas.' },
-  { label: 'Fotos', ej: 'https://misitio.com/fotos/vaso1.jpg' },
+// Columnas del catálogo: las mismas para la plantilla de importación y para exportar (así lo exportado se puede volver a importar)
+const lineasFotos = (r) => String(r.imagenes || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' | ');
+const COLS_PROD = [
+  { label: 'SKU', ej: 'BZ-0001', get: (r) => r.sku }, { label: 'Nombre', ej: 'Vaso nórdico 350 ml', get: (r) => r.nombre },
+  { label: 'Fabricante', ej: '', get: (r) => r.fabricante || '' }, { label: 'Marca', ej: '', get: (r) => r.marca || '' },
+  { label: 'Categoría', ej: 'Bazar', get: (r) => r.categoria || '' }, { label: 'Subcategoría', ej: 'Vasos', get: (r) => r.subcategoria || '' },
+  { label: 'Precio', ej: '9700', get: (r) => (r.precio_general == null ? '' : r.precio_general) }, { label: 'Precio anterior', ej: '', get: (r) => r.precio_anterior ?? '' },
+  { label: 'Se vende por bulto de', ej: '6', get: (r) => r.venta_multiplo || '' }, { label: 'Novedad', ej: 'Sí', get: (r) => (r.nuevo ? 'Sí' : '') },
+  { label: 'Stock', ej: '120', get: (r) => r.stock ?? 0 }, { label: 'Costo', ej: '5200', get: (r) => r.costo ?? '' },
+  { label: 'Stock mínimo', ej: '10', get: (r) => r.stock_minimo || '' }, { label: 'EAN', ej: '7791234567890', get: (r) => r.ean || '' },
+  { label: 'SKU del proveedor', ej: '', get: (r) => r.sku_proveedor || '' }, { label: 'Peso (kg)', ej: '0.4', get: (r) => r.peso_kg ?? '' },
+  { label: 'Largo (cm)', ej: '', get: (r) => r.largo ?? '' }, { label: 'Ancho (cm)', ej: '', get: (r) => r.ancho ?? '' }, { label: 'Alto (cm)', ej: '', get: (r) => r.alto ?? '' },
+  { label: 'Litros', ej: '', get: (r) => r.litros ?? '' },
+  { label: 'Descripción', ej: 'Vaso de vidrio templado, apto lavavajillas.', get: (r) => r.descripcion || '' },
+  { label: 'Fotos', ej: 'https://misitio.com/fotos/vaso1.jpg', get: lineasFotos },
+];
+const PLANTILLA = COLS_PROD;
+// Todo lo que muestra la tabla del Catálogo y más: columnas para importar + datos de solo lectura + una columna por lista de precios
+const columnasExportar = () => [
+  ...COLS_PROD.map(({ label, get }) => ({ label, get })),
+  { label: 'Tipo de ítem', get: (r) => TIPO_LABEL[r.tipo] || r.tipo || '' },
+  { label: 'En la tienda', get: (r) => (r.market ? 'Sí' : 'No') },
+  { label: 'En WooCommerce', get: (r) => (r.woo_id ? 'Sí' : 'No') },
+  ...C.data.listas.map((l) => ({ label: `Precio lista ${l.nombre}`, get: (r) => (r.precios_lista?.[l.id] == null ? '' : r.precios_lista[l.id]) })),
 ];
 function modalImportar(ctx) {
   const body = VG.h(`<div>

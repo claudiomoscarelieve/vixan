@@ -133,7 +133,7 @@ Porcentajes: 45 se escribe 45, no 0,45. Al lado de cada precio ves a qué markup
 En **Catálogo → 📥 Importar desde Excel/CSV** cargás muchos productos de una vez.
 
 1. Armá un Excel (.xlsx) o CSV con **una fila por producto** y los títulos en la primera fila. Con **Descargar plantilla** bajás uno de ejemplo.
-2. Columnas que reconoce: SKU, Nombre, Categoría, Subcategoría, Precio, Precio anterior, Se vende por bulto de, Novedad, Stock, Costo, Marca, Fabricante, Código de barras, Peso, Descripción y Fotos (direcciones https separadas por espacio). Solo el **SKU** es obligatorio, y el **nombre** si el producto es nuevo. Los precios pueden ir como `12900`, `12.900` o `12.900,50`.
+2. Columnas que reconoce: SKU, Nombre, Fabricante, Marca, Categoría, Subcategoría, Precio, Precio anterior, Se vende por bulto de, Novedad, Stock, Costo, Stock mínimo, EAN, SKU del proveedor, Peso (kg), Largo, Ancho, Alto, Litros, Descripción y Fotos (direcciones https, separadas por | o una por línea). Solo el SKU es obligatorio. Las demás columnas se ignoran.
 3. Elegí el archivo y tocá **Revisar archivo**: muestra cuántos productos son nuevos, cuáles se actualizan, el stock inicial y las filas con errores (con el número de fila del Excel), **sin cambiar nada todavía**.
 4. Si está bien, tocá **Importar**.
 
@@ -142,7 +142,9 @@ Opciones:
 - **Stock inicial**: la columna Stock entra como un lote en el depósito elegido, **solo en productos nuevos** (si el SKU ya existía no se suma, para no duplicar stock).
 - **Actualizar existentes**: si el SKU ya está en Vixan, se actualiza con los datos del archivo. Las celdas vacías no borran nada.
 
-Sirve también para actualizar precios en masa: exportá el catálogo, cambiá los precios en Excel y volvé a importarlo. Los archivos .xls muy antiguos hay que guardarlos antes como .xlsx o CSV.
+**Exportar todo el catálogo:** en **Catálogo** los botones **Excel** y **CSV** bajan todas las columnas (las mismas de la plantilla, más tipo de ítem, si está en la tienda o en Woo y un precio por cada lista). El PDF baja solo lo que ves en la tabla. Se exportan los productos que se ven según los filtros.
+
+Sirve también para actualizar precios en masa: exportá el catálogo, cambiá los precios en Excel y volvé a importarlo. Las columnas de solo lectura (tipo, tienda, Woo y listas de precios) se ignoran al importar. Los archivos .xls muy antiguos hay que guardarlos antes como .xlsx o CSV.
 
 ## Tu tienda online
 

@@ -4,6 +4,12 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.21.2 — 16/12/2026
+**Catálogo: exportar con todas las columnas**
+- En *Catálogo y precios → Catálogo*, **Excel** y el nuevo botón **CSV** exportan todas las columnas del producto, no solo las de la tabla: SKU, nombre, fabricante, marca, categoría, subcategoría, precio, precio anterior, bulto, novedad, stock, costo, stock mínimo, EAN, SKU del proveedor, peso, medidas, litros, descripción y fotos, más tipo de ítem, si está en la tienda o en WooCommerce y una columna por cada lista de precios. El PDF sigue llevando las columnas que se ven.
+- La **plantilla de importación** tiene exactamente las mismas columnas, así que un archivo exportado se puede editar y volver a importar. Las columnas de solo lectura (tipo, tienda, Woo y listas) se ignoran al importar. La importación ahora también reconoce stock mínimo, SKU del proveedor, medidas y litros.
+- Los botones **CSV** aparecen también en el resto de las listas de Vixan (con las columnas de la tabla).
+
 ## 1.21.1 — 15/12/2026
 **Seguridad** (revisión contra una lista de 20 puntos comunes):
 - **Encabezados de seguridad** en todas las respuestas: política de contenido (solo scripts propios), no adivinar tipos de archivo, no abrir Vixan dentro de otros sitios, referrer y permisos acotados, y HTTPS estricto en producción. Los botones de imprimir y exportar a PDF siguen funcionando.
