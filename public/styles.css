@@ -110,10 +110,11 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
 .modal-h{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
 .modal-b{padding:18px 20px;max-height:calc(100vh - 220px);overflow:auto}
 .modal-f{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
-.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.form{grid-template-columns:minmax(0,1fr)}.form .full{grid-column:auto}}
 .form .full{grid-column:span 2}
 .form label{font-size:12px;font-weight:700;color:#475569;display:flex;flex-direction:column;gap:5px}
-.form input,.form select,.form textarea{padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;font-family:inherit;font-weight:400;color:var(--text)}
+.form input,.form select,.form textarea{min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:13.5px;font-family:inherit;font-weight:400;color:var(--text)}
 .form .check{flex-direction:row;align-items:center;gap:8px}
 .items-ed table{width:100%;border-collapse:collapse}
 .items-ed td{padding:3px}

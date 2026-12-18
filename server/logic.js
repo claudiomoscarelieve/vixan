@@ -275,36 +275,67 @@ function cuentaCorrienteServicio(t, { desde, hasta } = {}) {
 }
 
 // ───────────── Cotizador de envíos ─────────────
-// Tarifas propias por zona (CABA/GBA) + estimaciones de correos configurables.
-function zonaPorCP(cp) {
-  const n = Number(String(cp).replace(/\D/g, '').slice(0, 4));
-  if (n >= 1000 && n <= 1499) return { zona: 'CABA', propia: true };
-  if (n >= 1600 && n <= 1774) return { zona: 'GBA 1', propia: true };
-  if (n >= 1775 && n <= 1999) return { zona: 'GBA 2', propia: true };
-  if (n >= 1 && n <= 9431) return { zona: n < 3000 ? 'Interior cercano' : 'Interior', propia: false };
-  return { zona: 'CP inválido', propia: false, invalido: true };
+// Todo se calcula desde el ORIGEN de cada cliente (CP de su depósito), no desde CABA.
+// Flota propia: zonas por rango de CP configurables. Correos: estimación por distancia aproximada
+// entre el CP de origen y el de destino (los CP argentinos de 4 dígitos se agrupan por región).
+const cpNum = (cp) => { const m = String(cp ?? '').toUpperCase().match(/(?:^|[^0-9])(\d{4})(?:[^0-9]|$)/); return m ? Number(m[1]) : NaN; };
+// En un domicilio libre, un número de 4 cifras puede ser la altura de la calle: solo se toma el CP si viene como
+// "CP 2400", en formato CPA (X2400ABC) o justo después de una coma ("Belgrano 1250, 2400 San Francisco").
+const cpDeDomicilio = (txt) => { const m = String(txt ?? '').toUpperCase().match(/C\.?\s?P\.?\s*:?\s*[A-Z]?(\d{4})|[A-Z](\d{4})[A-Z]{3}|,\s*[A-Z]?(\d{4})(?:[^0-9]|$)/); return m ? Number(m[1] || m[2] || m[3]) : NaN; };
+const cpValido = (n) => Number.isInteger(n) && n >= 1000 && n <= 9431;
+// Primer dígito del CP = región aproximada: 1 AMBA, 2 Santa Fe / este de Córdoba / norte de Bs. As., 3 Litoral y NEA,
+// 4 NOA, 5 Córdoba y Cuyo, 6 oeste de Bs. As. y La Pampa, 7 sur de Bs. As., 8 sudoeste de Bs. As. y Patagonia norte, 9 Patagonia sur.
+const VECINAS = { 1: [2, 6, 7], 2: [1, 3, 5, 6], 3: [2, 4], 4: [3, 5], 5: [2, 4, 6, 8], 6: [1, 2, 5, 7, 8], 7: [1, 6, 8], 8: [5, 6, 7, 9], 9: [8] };
+function distancia(origen, destino) {
+  if (origen === destino) return { nombre: 'Misma localidad', factor: 0.9 };
+  const ro = Math.floor(origen / 1000), rd = Math.floor(destino / 1000);
+  const amba = (n) => n >= 1000 && n <= 1999;
+  if ((amba(origen) && amba(destino)) || (ro === rd && Math.abs(origen - destino) < 100)) return { nombre: 'Cercano', factor: 1 };
+  if (ro === rd || VECINAS[ro]?.includes(rd)) return { nombre: 'Regional', factor: 1.2 };
+  return { nombre: 'Larga distancia', factor: 1.45 };
+}
+// Origen de los envíos del cliente: lo cargado en Configuración → Costos; si no, el CP que figure en el domicilio de facturación.
+function origenEnvios(t, cfg = store.getSettings(t)) {
+  const o = cfg.envio_origen || {};
+  let n = cpNum(o.cp), fuente = 'config';
+  if (!cpValido(n)) { n = cpDeDomicilio(cfg.facturacion?.domicilio); fuente = 'facturacion'; }
+  if (!cpValido(n)) return null;
+  return { cp: n, localidad: o.localidad || '', fuente };
+}
+function zonasPropias(cfg, origen) {
+  if (Array.isArray(cfg.zonas_propias)) return cfg.zonas_propias.filter((z) => z && z.nombre && cpValido(Number(z.desde)) && cpValido(Number(z.hasta || z.desde)));
+  const tp = cfg.tarifas_propias || {};
+  if (origen.cp >= 1000 && origen.cp <= 1999) return [ // clientes en el AMBA: las zonas de siempre
+    { nombre: 'CABA', desde: 1000, hasta: 1499, precio: tp.CABA ?? 4200 },
+    { nombre: 'GBA 1', desde: 1600, hasta: 1774, precio: tp['GBA 1'] ?? 5600 },
+    { nombre: 'GBA 2', desde: 1775, hasta: 1999, precio: tp['GBA 2'] ?? 7300 }];
+  return [{ nombre: 'Local', desde: origen.cp, hasta: origen.cp, precio: tp.CABA ?? 4200 }];
 }
 function cotizar(t, { cp, entrega = 'domicilio', bultos = [] }) {
   const cfg = store.getSettings(t);
-  const tarifas = cfg.tarifas_propias || { 'CABA': 4200, 'GBA 1': 5600, 'GBA 2': 7300 };
-  const z = zonaPorCP(cp);
-  if (z.invalido) return { error: 'Código postal inválido' };
+  const origen = origenEnvios(t, cfg);
+  if (!origen) return { error: 'Falta el código postal de origen de tus envíos. Cargalo en Configuración → Costos (CP del depósito desde donde despachás).', falta_origen: true };
+  const destino = cpNum(cp);
+  if (!cpValido(destino)) return { error: 'Código postal inválido' };
   const bs = bultos.length ? bultos : [{ peso: 1, alto: 10, ancho: 20, largo: 30 }];
   const pesoFact = bs.map((b) => Math.max(num(b.peso), (num(b.alto) * num(b.ancho) * num(b.largo)) / 5000));
   const total = pesoFact.reduce((a, b) => a + b, 0);
   const opciones = [];
-  if (z.propia) {
-    const base = num(tarifas[z.zona]);
+  const zp = zonasPropias(cfg, origen).find((z) => destino >= Number(z.desde) && destino <= Number(z.hasta || z.desde));
+  if (zp) {
+    const base = num(zp.precio);
     const precio = pesoFact.reduce((a, p) => a + base * (p <= 2 ? 1 : p <= 5 ? 1.35 : p <= 10 ? 1.8 : 2.6), 0);
-    opciones.push({ transportista: 'Vixan (flota propia)', servicio: 'Entrega en 24 h', precio: Math.round(precio), plazo: '24 h hábiles', recomendado: true });
+    opciones.push({ transportista: 'Flota propia', servicio: `Zona ${zp.nombre}`, precio: Math.round(precio), plazo: '24 h hábiles', recomendado: true });
   }
-  const lejos = z.zona === 'Interior' ? 1.45 : z.zona === 'Interior cercano' ? 1.2 : 1;
+  const d = distancia(origen.cp, destino);
   const suc = entrega === 'sucursal' ? 0.82 : 1;
-  const correo = (nombre, base, porKg, plazo) => ({ transportista: nombre, servicio: entrega === 'sucursal' ? 'A sucursal' : 'A domicilio', precio: Math.round(bs.length * base * lejos * suc + total * porKg * lejos), plazo });
-  opciones.push(correo('OCA', num(cfg.oca_base ?? 6900), num(cfg.oca_kg ?? 950), '3 a 6 días hábiles'));
-  opciones.push(correo('Andreani', num(cfg.andreani_base ?? 7400), num(cfg.andreani_kg ?? 880), '2 a 5 días hábiles'));
+  const correo = (nombre, base, porKg, plazo) => ({ transportista: nombre, servicio: entrega === 'sucursal' ? 'A sucursal' : 'A domicilio', precio: Math.round(bs.length * base * d.factor * suc + total * porKg * d.factor), plazo });
+  const lejos = d.nombre === 'Larga distancia';
+  opciones.push(correo('OCA', num(cfg.oca_base ?? 6900), num(cfg.oca_kg ?? 950), lejos ? '4 a 7 días hábiles' : '2 a 5 días hábiles'));
+  opciones.push(correo('Andreani', num(cfg.andreani_base ?? 7400), num(cfg.andreani_kg ?? 880), lejos ? '3 a 6 días hábiles' : '1 a 4 días hábiles'));
   opciones.sort((a, b) => a.precio - b.precio);
-  return { zona: z.zona, pesoFacturable: Math.round(total * 100) / 100, bultos: bs.length, opciones, nota: 'Las tarifas de correos son estimaciones configurables en Configuración → Costos hasta conectar las APIs de OCA y Andreani.' };
+  return { zona: zp ? zp.nombre : d.nombre, distancia: d.nombre, origen, destino, pesoFacturable: Math.round(total * 100) / 100, bultos: bs.length, opciones,
+    nota: 'Las tarifas de correos son estimaciones según la distancia entre tu CP de origen y el destino, configurables en Configuración → Costos, hasta conectar las APIs de OCA y Andreani.' };
 }
 
-module.exports = { stockPorSku, cambiarEstadoPedido, dashboard, resultados, proyecciones, ccProveedor, ccResumen, calendarioPagos, libroIva, cuentaCorrienteServicio, cotizar, hoyAR, ESTADOS_ACTIVOS };
+module.exports = { stockPorSku, cambiarEstadoPedido, dashboard, resultados, proyecciones, ccProveedor, ccResumen, calendarioPagos, libroIva, cuentaCorrienteServicio, cotizar, origenEnvios, hoyAR, ESTADOS_ACTIVOS };

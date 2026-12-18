@@ -176,28 +176,74 @@ async function renderDashboard(view, actions) {
 }
 
 // ═════════════ Transporte ═════════════
+// Configuración → Costos: costos generales, origen de los envíos, zonas de flota propia y tarifas de correos
+async function renderCostosConfig(el) {
+  const s = await getSettings();
+  const f = [{ k: 'origen_cp', label: 'CP de origen de tus envíos (depósito)', placeholder: 'Ej: 2400' }, { k: 'origen_localidad', label: 'Localidad de origen', placeholder: 'Ej: San Francisco, Córdoba' },
+    { k: 'costo_logistico_pedido', label: 'Costo logístico por pedido ($)', type: 'number' }, { k: 'porcentaje_facturacion', label: 'Comisión sobre facturación (%)', type: 'number', step: '0.1' }, { k: 'dolar', label: 'Dólar del día (costos en USD)', type: 'number' },
+    { k: 'oca_base', label: 'OCA: base por bulto ($)', type: 'number' }, { k: 'oca_kg', label: 'OCA: por kg ($)', type: 'number' }, { k: 'andreani_base', label: 'Andreani: base por bulto ($)', type: 'number' }, { k: 'andreani_kg', label: 'Andreani: por kg ($)', type: 'number' }];
+  const o = s.envio_origen || {};
+  const e = VG.form(f, { ...s, origen_cp: o.cp || '', origen_localidad: o.localidad || '', oca_base: s.oca_base ?? 6900, oca_kg: s.oca_kg ?? 950, andreani_base: s.andreani_base ?? 7400, andreani_kg: s.andreani_kg ?? 880 });
+  const c = VG.h('<div class="card" style="min-width:0"></div>'); c.appendChild(e);
+  // Zonas de la flota propia (rango de CP + precio base por bulto de hasta 2 kg)
+  const tp = s.tarifas_propias || {};
+  let zonas = Array.isArray(s.zonas_propias) ? s.zonas_propias : null;
+  if (!zonas) {
+    const cp = Number(String(o.cp || '').replace(/\D/g, '').slice(0, 4));
+    zonas = cp >= 1000 && cp <= 1999 || !cp ? [{ nombre: 'CABA', desde: 1000, hasta: 1499, precio: tp.CABA ?? 4200 }, { nombre: 'GBA 1', desde: 1600, hasta: 1774, precio: tp['GBA 1'] ?? 5600 }, { nombre: 'GBA 2', desde: 1775, hasta: 1999, precio: tp['GBA 2'] ?? 7300 }]
+      : [{ nombre: 'Local', desde: cp, hasta: cp, precio: tp.CABA ?? 4200 }];
+  }
+  const z = VG.h(`<div style="margin-top:14px"><h3 style="margin:0 0 4px">Zonas de tu flota propia</h3><div class="small muted" style="margin-bottom:8px">Los destinos cuyo CP cae en un rango se cotizan con tu flota. Precio = bulto de hasta 2 kg (más peso, más caro). Sin zonas, solo se cotizan correos.</div>
+    <div class="table-wrap"><table class="t"><thead><tr><th>Zona</th><th>CP desde</th><th>CP hasta</th><th>Precio ($)</th><th></th></tr></thead><tbody data-z></tbody></table></div>
+    <button class="btn small" data-zadd style="margin-top:8px">+ Agregar zona</button></div>`);
+  const tb = z.querySelector('[data-z]');
+  const inp = (k, v, w, type = 'number') => `<td><input type="${type}" data-k="${k}" value="${esc(v ?? '')}" style="width:${w}px;padding:5px;border:1px solid var(--border);border-radius:6px"></td>`;
+  const fila = (r = {}) => { const tr = VG.h(`<tr>${inp('nombre', r.nombre, 110, 'text')}${inp('desde', r.desde, 80)}${inp('hasta', r.hasta, 80)}${inp('precio', r.precio, 90)}<td><button class="btn small ghost">✕</button></td></tr>`); tr.querySelector('button').onclick = () => tr.remove(); tb.appendChild(tr); };
+  zonas.forEach(fila);
+  z.querySelector('[data-zadd]').onclick = () => fila();
+  c.appendChild(z);
+  const b = VG.h('<div class="toolbar" style="margin-top:12px"><button class="btn primary">Guardar</button></div>');
+  b.querySelector('button').onclick = async () => {
+    try {
+      const v = VG.readForm(e, f); const { origen_cp, origen_localidad, ...rest } = v;
+      const cp = String(origen_cp || '').trim();
+      if (cp && !/^[A-Za-z]?\d{4}([A-Za-z]{3})?$/.test(cp)) throw new Error('El CP de origen tiene que tener 4 números (o el formato nuevo, ej. X2400ABC)');
+      const zs = [...tb.children].map((tr) => Object.fromEntries([...tr.querySelectorAll('input')].map((i) => [i.dataset.k, i.dataset.k === 'nombre' ? i.value.trim() : Number(i.value)])))
+        .filter((r) => r.nombre || r.desde).map((r) => ({ ...r, hasta: r.hasta || r.desde }));
+      for (const r of zs) if (!r.nombre || !(r.desde >= 1000 && r.desde <= 9431) || !(r.hasta >= r.desde && r.hasta <= 9431)) throw new Error(`Revisá la zona "${r.nombre || '(sin nombre)'}": CP de 4 números y "hasta" mayor o igual que "desde"`);
+      await VG.put('/api/settings', { ...rest, envio_origen: { cp, localidad: String(origen_localidad || '').trim() }, zonas_propias: zs });
+      settingsCache.v = null; VG.toast('Costos guardados');
+    } catch (x) { VG.toast(x.message, true); }
+  };
+  c.appendChild(b); el.appendChild(c);
+}
 function renderCotizador(el) {
-  el.innerHTML = `<div class="grid g2"><div class="card">
-    <p class="muted" style="margin-top:0">Cargá el destino y los bultos y compará en un solo lugar: la flota propia de Vixan (CABA y GBA, precio por zona y tamaño) contra OCA y Andreani para el resto del país.</p>
+  el.innerHTML = `<div class="grid g2"><div class="card" style="min-width:0">
+    <p class="muted" style="margin-top:0">Cargá el destino y los bultos y compará en un solo lugar tu flota propia (por zonas de CP) contra OCA y Andreani. Todo se calcula desde tu CP de origen.</p><p class="small" data-origen style="margin-top:-6px"></p>
     <div class="form"><label>CP destino<input data-cp placeholder="Ej: 1414"></label><label>Entrega<select data-ent><option value="domicilio">A domicilio</option><option value="sucursal">A sucursal del correo</option></select></label></div>
     <h3 style="margin:14px 0 6px">Bultos del envío</h3>
     <div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>Peso (kg)</th><th>Alto</th><th>Ancho</th><th>Largo (cm)</th><th></th></tr></thead><tbody data-b></tbody></table></div>
     <div class="toolbar" style="margin-top:10px"><button class="btn small" data-add>+ Agregar bulto</button><button class="btn primary" data-q style="margin-left:auto">💰 Cotizar</button></div>
     <div class="small muted">Un bulto = una caja = una etiqueta. El correo cobra por bulto.</div></div>
-    <div class="card" data-res><h3>Resultado</h3><div class="muted">Completá el CP y tocá Cotizar.</div></div></div>`;
+    <div class="card" data-res style="min-width:0"><h3>Resultado</h3><div class="muted">Completá el CP y tocá Cotizar.</div></div></div>`;
   const tbody = el.querySelector('[data-b]');
   const add = (b = { peso: 1, alto: 10, ancho: 20, largo: 30 }) => {
     const tr = VG.h(`<tr><td>${tbody.children.length + 1}</td>${['peso', 'alto', 'ancho', 'largo'].map((k) => `<td><input type="number" data-k="${k}" value="${b[k]}" style="width:80px;padding:5px;border:1px solid var(--border);border-radius:6px"></td>`).join('')}<td><button class="btn small ghost">✕</button></td></tr>`);
     tr.querySelector('button').onclick = () => tr.remove(); tbody.appendChild(tr);
   };
   add();
+  getSettings().then((s) => {
+    const o = el.querySelector('[data-origen]'); const cp = (s.envio_origen || {}).cp;
+    o.innerHTML = cp ? `📍 Origen: <b>CP ${esc(cp)}</b>${s.envio_origen.localidad ? ' · ' + esc(s.envio_origen.localidad) : ''} <span class="muted">(se cambia en Configuración → Costos)</span>`
+      : '<span class="muted">📍 Origen: el CP de tu domicilio de facturación. Para usar el de tu depósito, cargalo en Configuración → Costos.</span>';
+  }).catch(() => {});
   el.querySelector('[data-add]').onclick = () => add();
   el.querySelector('[data-q]').onclick = async () => {
     const bultos = [...tbody.children].map((tr) => Object.fromEntries([...tr.querySelectorAll('input')].map((i) => [i.dataset.k, Number(i.value)])));
     const r = await VG.post('/api/cotizar', { cp: el.querySelector('[data-cp]').value, entrega: el.querySelector('[data-ent]').value, bultos }).catch((e) => ({ error: e.message }));
     const res = el.querySelector('[data-res]');
     if (r.error) { res.innerHTML = `<h3>Resultado</h3><div class="note warn">${esc(r.error)}</div>`; return; }
-    res.innerHTML = `<h3>Zona: ${esc(r.zona)} · ${r.bultos} bulto(s) · ${VG.n(r.pesoFacturable)} kg facturables</h3>${r.opciones.map((o) => `<div class="card" style="margin:8px 0;padding:12px;${o.recomendado ? 'border-color:var(--teal)' : ''}"><div style="display:flex;justify-content:space-between"><b>${esc(o.transportista)}</b><b style="font-size:18px">${money(o.precio)}</b></div><div class="small muted">${esc(o.servicio)} · ${esc(o.plazo)} ${o.recomendado ? badge('Recomendado', 'teal') : ''}</div></div>`).join('')}<div class="small muted">${esc(r.nota)}</div>`;
+    res.innerHTML = `<h3>Desde CP ${esc(r.origen.cp)} a CP ${esc(r.destino)} · ${esc(r.zona)} · ${r.bultos} bulto(s) · ${VG.n(r.pesoFacturable)} kg facturables</h3>${r.opciones.map((o) => `<div class="card" style="margin:8px 0;padding:12px;${o.recomendado ? 'border-color:var(--teal)' : ''}"><div style="display:flex;justify-content:space-between"><b>${esc(o.transportista)}</b><b style="font-size:18px">${money(o.precio)}</b></div><div class="small muted">${esc(o.servicio)} · ${esc(o.plazo)} ${o.recomendado ? badge('Recomendado', 'teal') : ''}</div></div>`).join('')}<div class="small muted">${esc(r.nota)}</div>`;
   };
 }
 const despachoCols = [
@@ -1238,7 +1284,7 @@ VG.MODULES = [
     { label: '💸 Cobro por transferencia', render: settingsForm('transferencia', [{ k: 'banco', label: 'Banco' }, { k: 'titular', label: 'Titular' }, { k: 'cbu', label: 'CBU / CVU' }, { k: 'alias', label: 'Alias' }, { k: 'mensaje', label: 'Mensaje al comprador', type: 'textarea', full: true }]) },
     { label: '👥 Usuarios', render: renderUsuarios },
     { label: 'Descuentos por pago', render: async (el) => { const s = await getSettings(); const rows = s.descuentos_pago || []; el.innerHTML = '<div class="note">Reglas por método de pago. Se aplican al total del pedido (ej.: Efectivo −10%, Transferencia −5%). Un valor negativo es un recargo.</div>'; const c = VG.h('<div class="card"><table class="t"><thead><tr><th>Método</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody></tbody></table><div class="toolbar" style="margin-top:10px"><button class="btn" data-a>+ Agregar regla</button><button class="btn primary" data-s>Guardar descuentos</button></div></div>'); el.appendChild(c); const tbody = c.querySelector('tbody'); const add = (r = { metodo: '', tipo: '%', valor: 0 }) => { const tr = VG.h(`<tr><td><input value="${esc(r.metodo)}" data-m></td><td><select data-t><option ${r.tipo === '%' ? 'selected' : ''}>%</option><option ${r.tipo === '$' ? 'selected' : ''}>$</option></select></td><td><input type="number" value="${r.valor}" data-v></td><td><button class="btn small ghost">✕</button></td></tr>`); tr.querySelector('button').onclick = () => tr.remove(); tbody.appendChild(tr); }; rows.forEach(add); c.querySelector('[data-a]').onclick = () => add(); c.querySelector('[data-s]').onclick = async () => { const v = [...tbody.children].map((tr) => ({ metodo: tr.querySelector('[data-m]').value, tipo: tr.querySelector('[data-t]').value, valor: Number(tr.querySelector('[data-v]').value) })); await VG.put('/api/settings', { descuentos_pago: v }); settingsCache.v = null; VG.toast('Descuentos guardados'); }; } },
-    { label: 'Costos', render: async (el) => { const s = await getSettings(); const f = [{ k: 'costo_logistico_pedido', label: 'Costo logístico por pedido ($)', type: 'number' }, { k: 'porcentaje_facturacion', label: 'Comisión sobre facturación (%)', type: 'number', step: '0.1' }, { k: 'dolar', label: 'Dólar del día (costos en USD)', type: 'number' }, { k: 'oca_base', label: 'OCA: base por bulto ($)', type: 'number' }, { k: 'oca_kg', label: 'OCA: por kg ($)', type: 'number' }, { k: 'andreani_base', label: 'Andreani: base por bulto ($)', type: 'number' }, { k: 'andreani_kg', label: 'Andreani: por kg ($)', type: 'number' }, { k: 't_caba', label: 'Flota propia CABA ($)', type: 'number' }, { k: 't_gba1', label: 'Flota propia GBA 1 ($)', type: 'number' }, { k: 't_gba2', label: 'Flota propia GBA 2 ($)', type: 'number' }]; const tp = s.tarifas_propias || { CABA: 4200, 'GBA 1': 5600, 'GBA 2': 7300 }; const e = VG.form(f, { ...s, t_caba: tp.CABA, t_gba1: tp['GBA 1'], t_gba2: tp['GBA 2'], oca_base: s.oca_base ?? 6900, oca_kg: s.oca_kg ?? 950, andreani_base: s.andreani_base ?? 7400, andreani_kg: s.andreani_kg ?? 880 }); const c = VG.h('<div class="card"></div>'); c.appendChild(e); const b = VG.h('<div class="toolbar" style="margin-top:12px"><button class="btn primary">Guardar</button></div>'); b.querySelector('button').onclick = async () => { const v = VG.readForm(e, f); const { t_caba, t_gba1, t_gba2, ...rest } = v; await VG.put('/api/settings', { ...rest, tarifas_propias: { CABA: t_caba, 'GBA 1': t_gba1, 'GBA 2': t_gba2 } }); settingsCache.v = null; VG.toast('Costos guardados'); }; c.appendChild(b); el.appendChild(c); } },
+    { label: 'Costos', render: renderCostosConfig },
     { label: 'Mails a compradores', render: settingsForm('mails', [{ k: 'remitente', label: 'Nombre del remitente' }, { k: 'responder_a', label: 'Responder a (email)' }, { k: 'aviso_despacho', label: 'Avisar cuando se despacha', type: 'checkbox' }, { k: 'aviso_entrega', label: 'Avisar cuando se entrega', type: 'checkbox' }, { k: 'firma', label: 'Firma', type: 'textarea', full: true }]) },
     { label: 'API / Integraciones', render: renderApi },
     { label: 'Apariencia', render: settingsForm('apariencia', [{ k: 'tema', label: 'Tema del panel', type: 'select', options: ['Claro', 'Oscuro (próximamente)'] }, { k: 'logo', label: 'URL del logo en remitos', full: true }]) },

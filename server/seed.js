@@ -155,6 +155,7 @@ function seedDemo(t) {
   C('tickets_soporte', { asunto: 'No sincroniza stock con ML', estado: 'Resuelto', fecha: ymd(hoy - 9 * DAY), prioridad: 'Media' });
   for (const c of ['Ventas', 'Costo de mercadería', 'Comisiones de plataforma', 'Envíos', 'Sueldos', 'Alquileres', 'Servicios', 'Publicidad', 'Impuestos', 'Aportes de socios']) C('cuentas_contables', { nombre: c, tipo: ['Ventas', 'Aportes de socios'].includes(c) ? 'Ingreso' : 'Egreso' });
   store.setSetting(t, `objetivo_${ymd(hoy).slice(0, 7)}`, 45000000);
+  store.setSetting(t, 'envio_origen', { cp: '1414', localidad: 'Palermo, CABA' });
   store.setSetting(t, 'facturacion', { razon_social: 'Insumos Demo SRL', cuit: '30-71888999-1', condicion_iva: 'Responsable Inscripto', punto_venta: 3, domicilio: 'Av. Siempreviva 742, CABA', inicio_act: '2020-03-01', alicuota_default: '21' });
   store.setSetting(t, 'descuentos_pago', [{ metodo: 'Efectivo', tipo: '%', valor: 10 }, { metodo: 'Transferencia', tipo: '%', valor: 5 }]);
   store.setSetting(t, 'costo_logistico_pedido', 1500);

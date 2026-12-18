@@ -316,6 +316,8 @@ Desde **Transporte → Guías y etiquetas** (y desde **Pedidos**) preparás los 
 5. **Seguimiento**: *Cambiar seguimiento…* anota cada movimiento (En camino, En sucursal, No se pudo entregar…). *Entregado* también pasa el pedido a Entregado. Los filtros te muestran los pedidos sin guía o con más de 5 días en camino.
 6. **Transportistas**: en la pestaña *Transportistas* (solo administradores) agregás otros o pegás el enlace de seguimiento del correo con `{guia}` donde va el número. Si no lo cargás, el botón te lleva al sitio del correo y copiás la guía con 📋.
 
+7. **Cotizador de envíos**: compara tu flota propia con OCA y Andreani **desde tu ubicación**. Primero cargá en **Configuración → Costos** el *CP de origen de tus envíos* (el de tu depósito) y las *Zonas de tu flota propia* (nombre, rango de CP y precio por bulto de hasta 2 kg). Si no cargás el CP, Vixan usa el que figure en tu domicilio de facturación. Las tarifas de OCA y Andreani son estimaciones según la distancia entre tu CP y el destino (misma localidad, cercano, regional o larga distancia) y se ajustan en la misma pantalla.
+
 ## Privacidad de tus compradores
 
 Vixan te ayuda a cumplir lo básico de la ley de protección de datos (25.326). Los textos son **plantillas orientativas**: leelas, adaptalas a tu negocio y, si podés, que las revise un profesional.

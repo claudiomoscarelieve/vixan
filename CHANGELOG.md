@@ -4,6 +4,14 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.21.3 — 18/12/2026
+**Cotizador de envíos desde tu ubicación**
+- El cotizador (*Transporte → Cotizador de envíos*) ya no calcula todo desde CABA: usa el **CP de origen de cada cliente**. Se carga en *Configuración → Costos* (*CP de origen de tus envíos* y *Localidad*). Si no está cargado, toma el CP del domicilio de facturación cuando viene escrito como "CP 2400", en formato CPA o después de una coma; si no hay ninguno, el cotizador pide cargarlo.
+- **Zonas de tu flota propia** configurables (nombre, CP desde, CP hasta y precio). Los clientes del AMBA sin zonas cargadas siguen con CABA, GBA 1 y GBA 2; los del interior arrancan con una zona *Local* para su propio CP.
+- **OCA y Andreani**: la estimación depende de la distancia entre el CP de origen y el de destino (misma localidad, cercano, regional o larga distancia), también con plazos distintos. Siguen siendo estimaciones hasta conectar las APIs de los correos.
+- El resultado muestra "Desde CP … a CP …" y la pantalla indica qué origen se está usando.
+- Los formularios de dos columnas pasan a una sola en celulares angostos (sin scroll horizontal).
+
 ## 1.21.2 — 16/12/2026
 **Catálogo: exportar con todas las columnas**
 - En *Catálogo y precios → Catálogo*, **Excel** y el nuevo botón **CSV** exportan todas las columnas del producto, no solo las de la tabla: SKU, nombre, fabricante, marca, categoría, subcategoría, precio, precio anterior, bulto, novedad, stock, costo, stock mínimo, EAN, SKU del proveedor, peso, medidas, litros, descripción y fotos, más tipo de ítem, si está en la tienda o en WooCommerce y una columna por cada lista de precios. El PDF sigue llevando las columnas que se ven.
