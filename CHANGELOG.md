@@ -4,6 +4,19 @@ Cada versión nueva va arriba. El número sigue el formato MAYOR.MENOR.ARREGLO:
 cambia el MENOR cuando se agregan funciones y el ARREGLO cuando solo se corrigen errores.
 La versión instalada se ve en **Panel Vixan → Servidor**.
 
+## 1.22.0 — 23/12/2026
+**Seguridad según la guía de Mercado Libre para integradores**
+- **Verificación en dos pasos (TOTP)** con Google Authenticator, Microsoft Authenticator o Authy: menú 🔐 *Verificación en dos pasos*, 8 códigos de recuperación de un solo uso y nuevo paso "Código de verificación" al ingresar. Un código no se puede usar dos veces. **Obligatoria para el superadmin** (se puede apagar con `VIXAN_2FA_SUPERADMIN=0`) y opcional para cada cuenta en *Configuración → 🔐 Seguridad → Exigirla a todos*. Un administrador puede resetearla a un usuario que perdió el celular.
+- **Bloqueo por intentos**: 5 intentos fallidos por cuenta (antes 20) o 10 por IP bloquean 15 minutos y queda registrado.
+- **Límite de solicitudes por IP**: 100 por minuto sin sesión, 600 con sesión y 1000 para las notificaciones de Mercado Libre, Woo y Mercado Pago.
+- **Secretos cifrados con AES-256-GCM**: tokens de Mercado Libre y Mercado Pago, claves de WooCommerce, SMTP, FTP y la clave privada de ARCA. Los datos que ya estaban guardados se cifran al arrancar. La llave va en `VIXAN_CLAVE_CIFRADO` del `.env`, que `actualizar.sh` crea la primera vez.
+- **Mercado Libre**: el `state` de OAuth es aleatorio, de un solo uso, vence en 10 min y ya no expone la clave interna del cliente; PKCE opcional (`ML_PKCE=1`); solo un administrador conecta; botón *Desconectar*; una cuenta de ML no puede quedar en dos clientes; las notificaciones se aceptan solo si son de nuestra app (`application_id`), se ignoran repetidas y la orden se vuelve a consultar a la API verificando que sea del vendedor conectado; si ML rechaza el token se borra y se avisa.
+- **Logs sin secretos**: los eventos y la consola enmascaran tokens, claves y contraseñas.
+- **Actividad de seguridad** (Configuración → 🔐 Seguridad): ingresos con IP y país, aviso de ingreso desde otro país, bloqueos, dos pasos, claves vistas y conexiones de Mercado Libre.
+- Encabezados: HSTS de 1 año con subdominios, `Cache-Control: no-store` en la API y `Cross-Origin-Opener-Policy`.
+- Contraseñas de usuarios nuevas de 10 caracteres como mínimo; cambiar la clave o desactivar un usuario cierra sus sesiones.
+- **Plan de incidentes** en `docs/seguridad-incidentes.md` y `server/emergencia.js` para cerrar todas las sesiones, borrar los tokens de ML/MP o revocar las claves de API.
+
 ## 1.21.3 — 18/12/2026
 **Cotizador de envíos desde tu ubicación**
 - El cotizador (*Transporte → Cotizador de envíos*) ya no calcula todo desde CABA: usa el **CP de origen de cada cliente**. Se carga en *Configuración → Costos* (*CP de origen de tus envíos* y *Localidad*). Si no está cargado, toma el CP del domicilio de facturación cuando viene escrito como "CP 2400", en formato CPA o después de una coma; si no hay ninguno, el cotizador pide cargarlo.

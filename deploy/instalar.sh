@@ -96,6 +96,7 @@ ADMIN_PASSWORD=$CLAVE_NUEVA
 # Mercado Libre (cuando crees la app en developers.mercadolibre.com.ar)
 ML_CLIENT_ID=
 ML_CLIENT_SECRET=
+VIXAN_CLAVE_CIFRADO=$(openssl rand -hex 32)
 EOF
 else
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$DOMINIO#" "$DESTINO/.env"

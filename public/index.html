@@ -32,6 +32,7 @@
     <p class="muted">Gestión integral para tu e-commerce</p>
     <label>Usuario<input name="email" type="email" placeholder="tu mail" required autocomplete="username"></label>
     <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+    <label id="login-codigo" class="hidden">Código de verificación<input name="codigo" inputmode="numeric" autocomplete="one-time-code" placeholder="6 números de tu app (o un código de recuperación)" maxlength="11"></label>
     <div id="login-err" class="err"></div>
     <button class="btn primary block" type="submit">Ingresar</button>
     <p class="muted small">¿Sin clave? Pedísela al administrador de tu cuenta.</p>
@@ -47,7 +48,7 @@
     </div>
     <input class="side-search" id="side-search" placeholder="Buscar sección…">
     <nav id="nav"></nav>
-    <div class="side-foot"><button class="btn small block instalar-app" id="instalar-app" hidden>📲 Instalar app</button><button class="btn ghost small block" id="cambiar-clave">Cambiar contraseña</button><button class="btn ghost small block" id="logout">Cerrar sesión</button></div>
+    <div class="side-foot"><button class="btn small block instalar-app" id="instalar-app" hidden>📲 Instalar app</button><button class="btn ghost small block" id="cambiar-clave">Cambiar contraseña</button><button class="btn ghost small block" id="mi-seguridad">🔐 Verificación en dos pasos</button><button class="btn ghost small block" id="logout">Cerrar sesión</button></div>
   </aside>
   <main class="main">
     <header class="top">
@@ -70,6 +71,7 @@
 <script src="/envios.js"></script>
 <script src="/cobranzas.js"></script>
 <script src="/privacidad.js"></script>
+<script src="/seguridad.js"></script>
 <script src="/modules.js"></script>
 <script src="/app.js"></script>
 </body>

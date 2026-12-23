@@ -45,7 +45,11 @@ async function mlToken(t) {
   if (cfg.expires_at && Date.now() < cfg.expires_at - 60000) return cfg;
   const r = await fetch(`${ML_API}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'refresh_token', client_id: env('ML_CLIENT_ID'), client_secret: env('ML_CLIENT_SECRET'), refresh_token: cfg.refresh_token }) });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.message || 'No se pudo renovar el token de ML');
+  if (!r.ok) {
+    // refresh_token inválido (la app se quitó en ML o se revocó): se borra y se pide reconectar
+    if (r.status === 400 || r.status === 401) { store.setSetting(t, 'ml', { nickname: cfg.nickname, user_id: cfg.user_id, desconectado: new Date().toISOString() }); store.logEvent(t, null, 'ml.alerta', 'El token fue rechazado: hay que volver a conectar Mercado Libre'); }
+    throw new Error('No se pudo renovar el acceso a Mercado Libre. Volvé a conectar la cuenta.');
+  }
   const next = { ...cfg, access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000 };
   store.setSetting(t, 'ml', next);
   return next;
@@ -55,7 +59,9 @@ async function importarOrdenML(t, orderId) {
   const cfg = await mlToken(t);
   const r = await fetch(`${ML_API}/orders/${orderId}`, { headers: { Authorization: `Bearer ${cfg.access_token}` } });
   const o = await r.json();
-  if (!r.ok) throw new Error(o.message || 'Orden no encontrada en ML');
+  if (!r.ok) throw new Error('Orden no encontrada en tu cuenta de Mercado Libre');
+  // Control de acceso: la orden tiene que ser del vendedor conectado a ESTE cliente
+  if (cfg.user_id && Number(o.seller?.id) !== Number(cfg.user_id)) throw new Error('La orden no pertenece a tu cuenta de Mercado Libre');
   let envio = {};
   if (o.shipping?.id) {
     const sr = await fetch(`${ML_API}/shipments/${o.shipping.id}`, { headers: { Authorization: `Bearer ${cfg.access_token}` } });
@@ -92,26 +98,55 @@ publicRouter.post('/woocommerce/:key', (req, res) => {
   res.json({ ok: true, creado: !!p });
 });
 
+// OAuth: el "state" es aleatorio, de un solo uso, vence en 10 min y queda atado al cliente y al usuario que tocó Conectar
+// (evita CSRF y no expone claves internas). Con ML_PKCE=1 en el .env también se usa PKCE (S256).
+const estadosOAuth = new Map();
+const usarPKCE = () => env('ML_PKCE') === '1';
+function nuevoEstado(tenantId, userId) {
+  for (const [k, v] of estadosOAuth) if (Date.now() - v.t > 10 * 60000) estadosOAuth.delete(k);
+  const state = crypto.randomBytes(24).toString('base64url');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  estadosOAuth.set(state, { tenantId, userId, verifier, t: Date.now() });
+  return { state, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') };
+}
 publicRouter.get('/ml/callback', async (req, res) => {
+  const st = estadosOAuth.get(String(req.query.state || ''));
+  estadosOAuth.delete(String(req.query.state || ''));
   try {
-    const [tenantKey] = String(req.query.state || '').split('.');
-    const t = tenantByKey(tenantKey);
-    if (!t || !req.query.code) throw new Error('Estado inválido');
-    const r = await fetch(`${ML_API}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: env('ML_CLIENT_ID'), client_secret: env('ML_CLIENT_SECRET'), code: req.query.code, redirect_uri: `${baseUrl()}/api/hooks/ml/callback` }) });
+    if (!st || Date.now() - st.t > 10 * 60000 || !req.query.code) throw new Error('El enlace venció o no es válido. Volvé a tocar Conectar en Vixan.');
+    const t = store.db.prepare('SELECT * FROM tenants WHERE id=? AND activo=1').get(st.tenantId);
+    if (!t) throw new Error('Cuenta inexistente o suspendida');
+    const cuerpo = { grant_type: 'authorization_code', client_id: env('ML_CLIENT_ID'), client_secret: env('ML_CLIENT_SECRET'), code: String(req.query.code), redirect_uri: `${baseUrl()}/api/hooks/ml/callback` };
+    if (usarPKCE()) cuerpo.code_verifier = st.verifier;
+    const r = await fetch(`${ML_API}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: new URLSearchParams(cuerpo) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.message || 'Error de OAuth');
+    if (!r.ok) throw new Error('Mercado Libre rechazó la autorización');
     const me = await (await fetch(`${ML_API}/users/me`, { headers: { Authorization: `Bearer ${j.access_token}` } })).json();
-    store.setSetting(t.id, 'ml', { ...(store.getSettings(t.id).ml || {}), access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000, user_id: j.user_id, nickname: me.nickname });
-    store.logEvent(t.id, null, 'ml.conectado', me.nickname);
+    // Una cuenta de ML solo puede estar conectada a un cliente de Vixan
+    const otro = store.db.prepare("SELECT tenant_id FROM settings WHERE key='ml' AND json_extract(value,'$.user_id')=? AND tenant_id<>?").get(Number(j.user_id), t.id);
+    if (otro) throw new Error('Esa cuenta de Mercado Libre ya está conectada a otra cuenta de Vixan.');
+    store.setSetting(t.id, 'ml', { ...(store.getSettings(t.id).ml || {}), access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + j.expires_in * 1000, user_id: j.user_id, nickname: me.nickname, scope: j.scope || '' });
+    store.logEvent(t.id, st.userId, 'ml.conectado', `Cuenta ${me.nickname} (${j.user_id})`);
     res.redirect('/#integraciones');
-  } catch (e) { res.status(400).send(`No se pudo conectar Mercado Libre: ${e.message}`); }
+  } catch (e) { res.status(400).type('text/plain').send(`No se pudo conectar Mercado Libre: ${e.message}`); }
 });
 
+// Idempotencia: ML puede repetir la misma notificación; se procesa una vez por recurso y momento de envío
+const notifVistas = new Map();
+function yaVista(clave) {
+  const ahora = Date.now();
+  if (notifVistas.size > 5000) for (const [k, t] of notifVistas) if (ahora - t > 3600000) notifVistas.delete(k);
+  if (notifVistas.has(clave)) return true;
+  notifVistas.set(clave, ahora); return false;
+}
 // ML manda TODAS las notificaciones de la app a una única URL: se busca el cliente por user_id
 publicRouter.post('/mercadolibre', async (req, res) => {
   res.status(200).end(); // ML exige respuesta rápida
-  const { topic, resource, user_id } = req.body || {};
-  if (!['orders_v2', 'orders'].includes(topic)) return;
+  const { topic, resource, user_id, application_id, sent } = req.body || {};
+  // Solo notificaciones de NUESTRA app; el contenido no se usa: se vuelve a consultar el recurso a la API oficial
+  if (!env('ML_CLIENT_ID') || String(application_id) !== env('ML_CLIENT_ID')) return;
+  if (!['orders_v2', 'orders'].includes(topic) || !/^\/orders\/\d+$/.test(String(resource || ''))) return;
+  if (yaVista(`${user_id}|${resource}|${sent || ''}`)) return;
   const row = store.db.prepare("SELECT tenant_id FROM settings WHERE key='ml' AND json_extract(value,'$.user_id')=?").get(Number(user_id));
   if (!row) return;
   try { await importarOrdenML(row.tenant_id, String(resource).split('/').pop()); } catch (e) { store.logEvent(row.tenant_id, null, 'ml.error', e.message); }
@@ -130,12 +165,23 @@ privateRouter.get('/estado', (req, res) => {
 });
 privateRouter.post('/ml/conectar', (req, res) => {
   if (!env('ML_CLIENT_ID')) return res.status(400).json({ ok: false, error: 'Falta configurar ML_CLIENT_ID y ML_CLIENT_SECRET en el servidor (ver README).' });
-  const t = store.db.prepare('SELECT webhook_key FROM tenants WHERE id=?').get(req.tenantId);
-  const url = `${ML_AUTH}?response_type=code&client_id=${env('ML_CLIENT_ID')}&redirect_uri=${encodeURIComponent(`${baseUrl()}/api/hooks/ml/callback`)}&state=${t.webhook_key}.${crypto.randomBytes(6).toString('hex')}`;
-  res.json({ ok: true, data: { url } });
+  if (!['superadmin', 'admin'].includes(req.user?.rol)) return res.status(403).json({ ok: false, error: 'Solo un administrador puede conectar Mercado Libre' });
+  const { state, challenge } = nuevoEstado(req.tenantId, req.user.id);
+  const p = new URLSearchParams({ response_type: 'code', client_id: env('ML_CLIENT_ID'), redirect_uri: `${baseUrl()}/api/hooks/ml/callback`, state });
+  if (usarPKCE()) { p.set('code_challenge', challenge); p.set('code_challenge_method', 'S256'); }
+  res.json({ ok: true, data: { url: `${ML_AUTH}?${p}` } });
+});
+// Desconectar: borra los tokens guardados (para cortar el acceso también hay que quitar la app en la cuenta de ML)
+privateRouter.post('/ml/desconectar', (req, res) => {
+  if (!['superadmin', 'admin'].includes(req.user?.rol)) return res.status(403).json({ ok: false, error: 'Solo un administrador' });
+  const ml = store.getSettings(req.tenantId).ml || {};
+  store.setSetting(req.tenantId, 'ml', {});
+  store.logEvent(req.tenantId, req.user.id, 'ml.desconectado', ml.nickname || '');
+  res.json({ ok: true, data: true });
 });
 privateRouter.post('/ml/importar', async (req, res) => {
-  try { res.json({ ok: true, data: await importarOrdenML(req.tenantId, req.body.orderId) }); } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  if (!/^\d{6,20}$/.test(String(req.body?.orderId || ''))) return res.status(400).json({ ok: false, error: 'Número de orden inválido' });
+  try { res.json({ ok: true, data: await importarOrdenML(req.tenantId, String(req.body.orderId)) }); } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 privateRouter.post('/woo/config', (req, res) => {
   const woo = require('./woo');

@@ -436,3 +436,13 @@ Los módulos están agrupados como en el menú de la izquierda; con el buscador 
 | "ARCA no respondió a tiempo" o "No se pudo conectar con ARCA" | Los servidores de ARCA a veces se caen. Esperá unos minutos y volvé a facturar: los pedidos que fallaron siguen como Pendiente |
 
 Para cualquier otra cosa, abrí un ticket en **Soporte**.
+
+## Verificación en dos pasos
+
+Protege tu cuenta aunque alguien consiga tu contraseña: al entrar, Vixan te pide además un código de 6 números que cambia cada 30 segundos en tu celular.
+
+1. Instalá en el celular **Google Authenticator**, **Microsoft Authenticator** o **Authy**.
+2. En Vixan tocá **🔐 Verificación en dos pasos** (abajo en el menú) → **Activar**, escaneá el código QR con la app y escribí el código que te muestra.
+3. **Guardá los 8 códigos de recuperación** (impresos o en tu gestor de contraseñas). Cada uno sirve una sola vez para entrar si perdés el celular.
+
+Los administradores pueden hacerla obligatoria para todo el equipo en **Configuración → 🔐 Seguridad**, ver ahí la actividad de seguridad (ingresos, bloqueos, ingresos desde otro país) y **resetearla** a quien perdió el celular. Después de 5 contraseñas o códigos equivocados la cuenta queda bloqueada 15 minutos.

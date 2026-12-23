@@ -259,3 +259,11 @@ No lo dejes prendido mientras usás el servidor con WooCommerce conectado a la m
 | "Vixan no responde" al instalar o actualizar | `journalctl -u vixan -n 50 --no-pager` y mandame lo que aparece |
 | Necesitás reiniciar Vixan | `systemctl restart vixan` |
 | Ver qué ocupa la memoria | `ps aux --sort=-rss \| head -8` |
+
+## Seguridad (desde 1.22)
+
+- **Llave de cifrado**: `VIXAN_CLAVE_CIFRADO` en `/opt/vixan/.env` cifra los tokens y claves guardados (AES-256). `actualizar.sh` la crea la primera vez. **Guardá una copia del `.env` fuera del servidor**: sin esa llave, una copia de la base no recupera los tokens. Si la cambiás, hay que volver a cargar todas las claves y reconectar Mercado Libre y Mercado Pago.
+- **Superadmin con dos pasos obligatoria**: en el primer ingreso después de actualizar te pide activarla (tené el celular a mano y guardá los códigos de recuperación). Si perdés todo, desde el servidor: `bash deploy/clave-superadmin.sh` no la quita; usá `cd /opt/vixan && runuser -u vixan -- node --env-file=.env -e "require('./server/dospasos').desactivar(<id>, null)"` con el id del usuario.
+- **PKCE con Mercado Libre**: opcional. Para activarlo, tildá *pkce* en la app del DevCenter y agregá `ML_PKCE=1` al `.env`.
+- **Emergencias**: ver `docs/seguridad-incidentes.md` (`server/emergencia.js sesiones | tokens | api | todo`).
+- **Cloudflare**: en *SSL/TLS* usá modo **Full (strict)** y en *Edge Certificates* poné **Minimum TLS Version 1.2**.

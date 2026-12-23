@@ -22,6 +22,12 @@ const STOCK_ENTITIES = new Set(['lotes', 'pedidos', 'productos']);
 // Avisa al sincronizador de WooCommerce cuando algo pudo cambiar el stock
 const tocaStock = (req) => woo.programarEnvioStock(req.tenantId);
 
+// Los logs del servidor no deben mostrar tokens ni claves
+for (const nivel of ['error', 'warn', 'log']) {
+  const orig = console[nivel].bind(console);
+  console[nivel] = (...args) => orig(...args.map((x) => { try { return store.enmascararSecretos(x instanceof Error ? x.stack || x.message : typeof x === 'string' ? x : JSON.stringify(x)); } catch { return x; } }));
+}
+
 const app = express();
 app.disable('x-powered-by');
 // Detrás de Caddy (y de Cloudflare): la IP real del visitante viene en los encabezados del proxy
@@ -31,11 +37,28 @@ const ipDe = (req) => { const h = String(req.headers['cf-connecting-ip'] || '');
 // Encabezados de seguridad en todas las respuestas
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()', 'Content-Security-Policy': CSP });
-  if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=15552000');
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Cross-Origin-Opener-Policy': 'same-origin', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()', 'Content-Security-Policy': CSP });
+  if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
   next();
 });
 app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
+
+// Límite de pedidos por IP (evita la extracción masiva de datos y la fuerza bruta). Ventana de 1 minuto.
+// Público (tienda, ingreso): 100/min. Notificaciones de Mercado Libre / Woo / MP: 1000/min. Panel con sesión: 600/min.
+const ventanas = new Map();
+function limite(clave, max) {
+  const ahora = Date.now(); let v = ventanas.get(clave);
+  if (!v || ahora - v.t > 60000) { v = { t: ahora, n: 0 }; ventanas.set(clave, v); }
+  return ++v.n <= max;
+}
+setInterval(() => { const ahora = Date.now(); for (const [k, v] of ventanas) if (ahora - v.t > 60000) ventanas.delete(k); }, 60000).unref();
+app.use('/api', (req, res, next) => {
+  const ip = ipDe(req);
+  const tipo = req.path.startsWith('/hooks/') || req.path.startsWith('/v1/tienda/mp') ? ['h', 1000] : /(^|;\s*)vg_session=/.test(req.headers.cookie || '') ? ['p', 600] : ['u', 100];
+  if (limite(`${tipo[0]}:${ip}`, tipo[1])) return next();
+  res.set('Retry-After', '60').status(429).json({ ok: false, error: 'Demasiadas solicitudes. Esperá un minuto.' });
+});
 
 // Entidades que el CRUD genérico acepta (todo lo demás se rechaza)
 const ENTITIES = new Set([
@@ -54,10 +77,14 @@ function parseCookies(req) {
 function auth(req, res, next) {
   const token = parseCookies(req).vg_session;
   if (token) {
-    const s = store.db.prepare('SELECT s.*, u.email, u.nombre, u.rol, u.activo, u.tenant_id AS home_tenant, t.activo AS tenant_activo FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN tenants t ON t.id=u.tenant_id WHERE s.token=? AND s.expires_at>?').get(token, Date.now());
+    const s = store.db.prepare('SELECT s.*, u.email, u.nombre, u.rol, u.activo, u.totp_activo, u.tenant_id AS home_tenant, t.activo AS tenant_activo FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN tenants t ON t.id=u.tenant_id WHERE s.token=? AND s.expires_at>?').get(token, Date.now());
     if (s && s.activo && (s.rol === 'superadmin' || s.tenant_activo)) {
-      req.user = { id: s.user_id, email: s.email, nombre: s.nombre, rol: s.rol };
+      req.user = { id: s.user_id, email: s.email, nombre: s.nombre, rol: s.rol, dos_pasos: !!s.totp_activo };
       req.tenantId = s.tenant_id;
+      // Si la cuenta exige verificación en dos pasos y el usuario no la activó, solo puede activarla (o salir)
+      if (!s.totp_activo && dosPasos.exigida({ rol: s.rol, tenant_id: s.home_tenant }) && !/^\/(auth\/|dos-pasos\/|legal)/.test(req.path)) {
+        return res.status(403).json({ ok: false, error: 'Activá la verificación en dos pasos para seguir.', dos_pasos_pendiente: true });
+      }
       return next();
     }
   }
@@ -82,26 +109,37 @@ const onlyRoles = (...roles) => (req, res, next) => (roles.includes(req.user.rol
 const ok = (res, data) => res.json({ ok: true, data });
 const wrap = (fn) => (req, res) => { try { const r = fn(req, res); if (r !== undefined) ok(res, r); } catch (e) { console.error(e); res.status(e.status >= 400 && e.status < 500 ? e.status : 500).json({ ok: false, error: e.status >= 400 && e.status < 500 || !/SQLITE|ENOENT|EACCES|Cannot |undefined|is not|\n\s+at /.test(e.message) ? e.message : 'Error interno. Probá de nuevo; si sigue, avisanos.' }); } };
 
-// Límite simple de intentos de login por IP
+// Ingreso: 10 intentos fallidos por IP y 5 por cuenta cada 15 min; con verificación en dos pasos pide el código
+const dosPasos = require('./dospasos');
 const attempts = new Map();
 const intentosEmail = new Map(); // bloqueo temporal por cuenta: frena claves adivinadas desde muchas IP
+const MSJ_BLOQUEO = 'Demasiados intentos. Por seguridad la cuenta queda bloqueada 15 minutos.';
 app.post('/api/auth/login', (req, res) => {
   const ip = ipDe(req);
   const a = attempts.get(ip) || { n: 0, t: Date.now() };
   if (Date.now() - a.t > 15 * 60000) { a.n = 0; a.t = Date.now(); }
   if (a.n >= 10) return res.status(429).json({ ok: false, error: 'Demasiados intentos. Probá en 15 minutos.' });
-  const { email, password } = req.body || {};
+  const { email, password, codigo } = req.body || {};
   const ek = String(email || '').trim().toLowerCase();
   const ae = intentosEmail.get(ek) || { n: 0, t: Date.now() };
   if (Date.now() - ae.t > 15 * 60000) { ae.n = 0; ae.t = Date.now(); }
-  if (ae.n >= 20) return res.status(429).json({ ok: false, error: 'Demasiados intentos. Probá en 15 minutos.' });
-  const u = store.db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(String(email || '').trim());
-  if (!u || !u.activo || !store.checkPassword(String(password || ''), u.pass_hash)) {
+  if (ae.n >= 5) return res.status(429).json({ ok: false, error: MSJ_BLOQUEO });
+  const fallo = (msj, u) => {
     a.n++; attempts.set(ip, a); ae.n++; intentosEmail.set(ek, ae);
-    return res.status(401).json({ ok: false, error: 'Usuario o contraseña incorrectos' });
-  }
+    if (u && ae.n === 5) store.logEvent(u.tenant_id, u.id, 'cuenta_bloqueada', `5 intentos fallidos. Último desde ${ip}`);
+    return res.status(401).json({ ok: false, error: ae.n >= 5 ? MSJ_BLOQUEO : msj });
+  };
+  const u = store.db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(String(email || '').trim());
+  if (!u || !u.activo || !store.checkPassword(String(password || ''), u.pass_hash)) return fallo('Usuario o contraseña incorrectos', u);
   if (u.rol !== 'superadmin' && !store.db.prepare('SELECT activo FROM tenants WHERE id=?').get(u.tenant_id)?.activo) {
     return res.status(403).json({ ok: false, error: 'La cuenta está suspendida. Contactá a Vixan.' });
+  }
+  let aviso = null;
+  if (u.totp_activo) {
+    if (!codigo) return res.json({ ok: true, data: { necesita_codigo: true } });
+    const v = dosPasos.validarIngreso(u, codigo);
+    if (!v.ok) return fallo(v.error, u);
+    if (v.recuperacion) aviso = `Usaste un código de recuperación. Te quedan ${v.quedan}.`;
   }
   attempts.delete(ip); intentosEmail.delete(ek);
   let tenantId = u.tenant_id;
@@ -110,8 +148,12 @@ app.post('/api/auth/login', (req, res) => {
   store.db.prepare('INSERT INTO sessions (token, user_id, tenant_id, expires_at) VALUES (?,?,?,?)').run(token, u.id, tenantId, Date.now() + SESSION_DAYS * 86400000);
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.setHeader('Set-Cookie', `vg_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
-  store.logEvent(tenantId, u.id, 'login', u.email);
-  ok(res, { email: u.email, rol: u.rol });
+  // Alerta: ingreso desde otro país que el anterior (Cloudflare manda el país en cf-ipcountry)
+  const pais = /^[A-Z]{2}$/.test(String(req.headers['cf-ipcountry'] || '')) ? req.headers['cf-ipcountry'] : '';
+  if (pais && u.ultimo_login_pais && pais !== u.ultimo_login_pais) store.logEvent(u.tenant_id, u.id, 'login_otro_pais', `Ingreso desde ${pais} (antes ${u.ultimo_login_pais}), IP ${ip}`);
+  store.db.prepare('UPDATE users SET ultimo_login_ip=?, ultimo_login_pais=COALESCE(NULLIF(?,\'\'), ultimo_login_pais) WHERE id=?').run(ip, pais, u.id);
+  store.logEvent(tenantId, u.id, 'login', `${u.email} desde ${ip}${pais ? ' (' + pais + ')' : ''}${u.totp_activo ? ' con dos pasos' : ''}`);
+  ok(res, { email: u.email, rol: u.rol, aviso });
 });
 app.post('/api/auth/logout', (req, res) => {
   const token = parseCookies(req).vg_session;
@@ -134,8 +176,36 @@ app.use('/api', auth);
 
 app.get('/api/auth/me', wrap((req) => {
   const t = store.db.prepare('SELECT id, nombre, slug, plan, webhook_key FROM tenants WHERE id=?').get(req.tenantId);
-  return { user: req.user, tenant: t, legal: require('./privacidad').estadoLegalUsuario(req.user.id) };
+  const pendiente = !!(req.user.id && !req.user.dos_pasos && dosPasos.exigida({ rol: req.user.rol, tenant_id: store.db.prepare('SELECT tenant_id FROM users WHERE id=?').get(req.user.id)?.tenant_id }));
+  return { user: req.user, tenant: t, legal: require('./privacidad').estadoLegalUsuario(req.user.id), dos_pasos_pendiente: pendiente };
 }));
+
+// ───────────── Verificación en dos pasos ─────────────
+const soloPersonas = (req, res, next) => (req.user?.id ? next() : res.status(403).json({ ok: false, error: 'No disponible para claves de API' }));
+app.post('/api/dos-pasos/iniciar', soloPersonas, async (req, res) => {
+  try { ok(res, await dosPasos.iniciar(req.user.id)); } catch (e) { res.status(e.status || 500).json({ ok: false, error: e.status ? e.message : 'Error interno' }); }
+});
+app.post('/api/dos-pasos/confirmar', soloPersonas, wrap((req) => dosPasos.confirmar(req.user.id, req.body?.codigo, req.tenantId)));
+// Desactivar la propia exige la contraseña y un código vigente; no se puede si la cuenta la exige
+app.post('/api/dos-pasos/desactivar', soloPersonas, wrap((req) => {
+  const u = store.db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
+  if (dosPasos.exigida(u)) throw Object.assign(new Error('Tu cuenta exige la verificación en dos pasos: no se puede desactivar.'), { status: 400 });
+  if (!store.checkPassword(String(req.body?.password || ''), u.pass_hash)) throw Object.assign(new Error('La contraseña no es correcta'), { status: 400 });
+  if (!dosPasos.validarIngreso(u, req.body?.codigo).ok) throw Object.assign(new Error('Código incorrecto'), { status: 400 });
+  dosPasos.desactivar(u.id, req.tenantId);
+  return true;
+}));
+// Un administrador puede resetearla a un usuario de su cuenta que perdió el celular (cierra sus sesiones)
+app.post('/api/users/:id/reset-dos-pasos', onlyRoles('superadmin', 'admin'), wrap((req) => {
+  const u = store.db.prepare('SELECT id FROM users WHERE id=? AND tenant_id=?').get(Number(req.params.id), req.tenantId);
+  if (!u) throw Object.assign(new Error('No existe'), { status: 404 });
+  dosPasos.desactivar(u.id, req.tenantId, req.user.id);
+  store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+  return true;
+}));
+// Actividad de seguridad de la cuenta (ingresos, bloqueos, dos pasos, claves vistas, conexiones)
+app.get('/api/seguridad/actividad', onlyRoles('superadmin', 'admin'), wrap((req) => store.db.prepare(
+  `SELECT e.created_at, e.tipo, e.detalle, u.email FROM event_log e LEFT JOIN users u ON u.id=e.user_id WHERE e.tenant_id=? AND (e.tipo IN ('login','login_otro_pais','cuenta_bloqueada','cambio_clave','secreto_visto','dos_pasos_activada','dos_pasos_desactivada','dos_pasos_recuperacion','ml.conectado','ml.desconectado','ml.alerta') OR e.tipo LIKE 'seguridad%') ORDER BY e.id DESC LIMIT 200`).all(req.tenantId)));
 app.post('/api/auth/aceptar-terminos', wrap((req) => require('./privacidad').aceptarLegalUsuario(req.tenantId, req.user.id)));
 
 // Cambiar la contraseña propia (cierra las demás sesiones)
@@ -386,10 +456,10 @@ app.put('/api/settings', onlyRoles('superadmin', 'admin'), wrap((req) => {
   return settingsPublicas(req.tenantId);
 }));
 
-app.get('/api/users', wrap((req) => store.db.prepare('SELECT id, email, nombre, rol, activo, created_at FROM users WHERE tenant_id=?').all(req.tenantId)));
+app.get('/api/users', wrap((req) => store.db.prepare('SELECT id, email, nombre, rol, activo, totp_activo AS dos_pasos, created_at FROM users WHERE tenant_id=?').all(req.tenantId)));
 app.post('/api/users', onlyRoles('superadmin', 'admin'), wrap((req) => {
   const { email, nombre, rol = 'operador', password } = req.body;
-  if (!email || !password || String(password).length < 8) throw new Error('Email y contraseña (mín. 8 caracteres) son obligatorios');
+  if (!email || !password || String(password).length < 10) throw Object.assign(new Error('Email y contraseña (mín. 10 caracteres) son obligatorios'), { status: 400 });
   if (!['admin', 'operador'].includes(rol)) throw new Error('Rol inválido');
   const r = store.db.prepare('INSERT INTO users (tenant_id, email, nombre, rol, pass_hash) VALUES (?,?,?,?,?)').run(req.tenantId, email.trim(), nombre || '', rol, store.hashPassword(password));
   return { id: Number(r.lastInsertRowid) };
@@ -397,8 +467,12 @@ app.post('/api/users', onlyRoles('superadmin', 'admin'), wrap((req) => {
 app.put('/api/users/:id', onlyRoles('superadmin', 'admin'), wrap((req) => {
   const u = store.db.prepare('SELECT * FROM users WHERE id=? AND tenant_id=?').get(Number(req.params.id), req.tenantId);
   if (!u) throw new Error('No existe');
-  if (req.body.password) store.db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(store.hashPassword(req.body.password), u.id);
-  if (req.body.activo !== undefined) store.db.prepare('UPDATE users SET activo=? WHERE id=?').run(req.body.activo ? 1 : 0, u.id);
+  if (req.body.password) {
+    if (String(req.body.password).length < 10) throw Object.assign(new Error('La contraseña debe tener al menos 10 caracteres'), { status: 400 });
+    store.db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(store.hashPassword(req.body.password), u.id);
+    store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+  }
+  if (req.body.activo !== undefined) { store.db.prepare('UPDATE users SET activo=? WHERE id=?').run(req.body.activo ? 1 : 0, u.id); if (!req.body.activo) store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id); }
   if (req.body.rol && ['admin', 'operador'].includes(req.body.rol)) store.db.prepare('UPDATE users SET rol=? WHERE id=?').run(req.body.rol, u.id);
   return true;
 }));

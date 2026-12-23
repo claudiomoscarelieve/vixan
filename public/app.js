@@ -11,8 +11,12 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   const fd = new FormData(e.target);
   const err = document.getElementById('login-err');
   err.textContent = '';
+  const caja = document.getElementById('login-codigo');
   try {
-    await VG.post('/api/auth/login', { email: fd.get('email'), password: fd.get('password') });
+    const r = await VG.post('/api/auth/login', { email: fd.get('email'), password: fd.get('password'), codigo: caja.classList.contains('hidden') ? undefined : fd.get('codigo') });
+    if (r && r.necesita_codigo) { caja.classList.remove('hidden'); caja.querySelector('input').focus(); err.textContent = ''; return; }
+    caja.classList.add('hidden'); caja.querySelector('input').value = '';
+    if (r && r.aviso) VG.toast(r.aviso);
     await boot();
   } catch (ex) { err.textContent = ex.message; }
 });
@@ -83,14 +87,18 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 
+const me2fa = (a) => a.dosPasosPendiente;
+document.getElementById('mi-seguridad').onclick = () => VG.seguridad.miCuenta();
 async function boot() {
   try {
     const me = await VG.get('/api/auth/me');
     VG.app.user = me.user; VG.app.tenant = me.tenant;
-    VG.app.legal = me.legal;
+    VG.app.legal = me.legal; VG.app.dosPasosPendiente = !!me.dos_pasos_pendiente;
   } catch { return VG.showLogin(); }
   // Primer ingreso (o términos nuevos): hay que aceptar antes de usar Vixan
   try { await VG.privacidad.exigirAceptacion(VG.app.legal); } catch (e) { console.error(e); }
+  // Cuentas que exigen verificación en dos pasos: hay que activarla antes de seguir
+  if (me2fa(VG.app)) { await VG.seguridad.exigirDosPasos(); return boot(); }
   document.getElementById('login').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
   document.getElementById('tenant-name').textContent = VG.app.tenant?.nombre || '';

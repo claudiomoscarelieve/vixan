@@ -30,6 +30,14 @@ echo "2/4 Reemplazando el código (sin tocar data ni .env)…"
 rsync -a --delete --exclude 'data/' --exclude 'node_modules/' --exclude '.env' --exclude '.npm/' --exclude '.git/' "$ORIGEN/" "$DESTINO/"
 chown -R vixan:vixan "$DESTINO"
 
+# Desde 1.22: llave para cifrar los tokens y claves guardados (AES-256). Se crea una sola vez y vive en el .env, fuera de la base y de las copias.
+if ! grep -q '^VIXAN_CLAVE_CIFRADO=[0-9a-fA-F]\{64\}$' "$DESTINO/.env"; then
+  if [ -f "$DESTINO/data/clave-cifrado.key" ]; then LLAVE=$(cat "$DESTINO/data/clave-cifrado.key"); else LLAVE=$(openssl rand -hex 32); fi
+  sed -i '/^VIXAN_CLAVE_CIFRADO=/d' "$DESTINO/.env" && echo "VIXAN_CLAVE_CIFRADO=$LLAVE" >> "$DESTINO/.env"
+  chmod 600 "$DESTINO/.env"
+  verde "    Se creó la llave de cifrado en $DESTINO/.env (guardá una copia de ese archivo fuera del servidor: sin ella las copias de la base no recuperan los tokens)."
+fi
+
 echo "3/4 Instalando dependencias…"
 runuser -u vixan -- env HOME="$DESTINO" bash -c "cd '$DESTINO' && npm ci --omit=dev --no-audit --no-fund --cache '$DESTINO/.npm'" >/dev/null
 
